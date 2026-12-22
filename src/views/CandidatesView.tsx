@@ -236,7 +236,6 @@ export function CandidatesView({
     weightKg: "",
     cvSource: "",
     hasVideo: false,
-    medicalStatus: "" as "" | "PENDING" | "FIT" | "UNFIT",
     cvMarkdown: "",
   };
   const CANDIDATE_RELIGIONS = STANDARD_RELIGIONS.filter((r) => r.value !== "أي ديانة");
@@ -280,7 +279,6 @@ export function CandidatesView({
     weightKg: "",
     cvSource: "",
     hasVideo: false,
-    medicalStatus: "" as "" | "PENDING" | "FIT" | "UNFIT",
     status: "AVAILABLE_FOR_MATCHING" as CandidateRecord["status"],
     cvMarkdown: "",
   });
@@ -971,7 +969,6 @@ export function CandidatesView({
           expectedSalarySar: f.expectedSalarySar !== null && f.expectedSalarySar !== undefined ? String(f.expectedSalarySar) : "",
           heightCm: f.heightCm !== null && f.heightCm !== undefined ? String(f.heightCm) : "",
           weightKg: f.weightKg !== null && f.weightKg !== undefined ? String(f.weightKg) : "",
-          medicalStatus: (f.medicalStatus ?? "") as "" | "PENDING" | "FIT" | "UNFIT",
           skills: Array.isArray(f.skills) && f.skills.length > 0 ? f.skills.join("، ") : "",
           cvSource: "",
           cvMarkdown: p.markdown ?? p.markdownContent ?? "",
@@ -988,7 +985,6 @@ export function CandidatesView({
           "expectedSalarySar",
           "heightCm",
           "weightKg",
-          "medicalStatus",
           "skills",
         ] as const;
         for (const k of checkKeys) {
@@ -1038,7 +1034,6 @@ export function CandidatesView({
           expectedSalarySar: form.expectedSalarySar.trim() ? Number(form.expectedSalarySar) : null,
           heightCm: form.heightCm.trim() ? Number(form.heightCm) : null,
           weightKg: form.weightKg.trim() ? Number(form.weightKg) : null,
-          medicalStatus: form.medicalStatus || null,
           skills: form.skills
             .split(/[،,]/)
             .map((s) => s.trim())
@@ -1090,7 +1085,6 @@ export function CandidatesView({
       weightKg: cand.weightKg ? String(cand.weightKg) : "",
       cvSource: cand.sourceMasked ? "" : (cand.cvSource || ""),
       hasVideo: Boolean(cand.hasVideo),
-      medicalStatus: (cand.medicalStatus ?? "") as "" | "PENDING" | "FIT" | "UNFIT",
       status: cand.status,
       cvMarkdown: cand.cvMarkdown || "",
     });
@@ -1116,7 +1110,6 @@ export function CandidatesView({
         heightCm: editForm.heightCm ? Number(editForm.heightCm) : null,
         weightKg: editForm.weightKg ? Number(editForm.weightKg) : null,
         hasVideo: editForm.hasVideo,
-        medicalStatus: editForm.medicalStatus || null,
         cvMarkdown: editForm.cvMarkdown,
       };
       if (!rbac.hideFinancialAmounts && editForm.expectedSalarySar.trim()) {
@@ -2248,23 +2241,6 @@ export function CandidatesView({
                   />
                   {renderAddHint("passportNumber", form.passportNumber)}
                 </Field>
-                <Field label={t("حالة الفحص الطبي", "Medical Status")} htmlFor="add-candidate-medicalStatus">
-                  <select
-                    id="add-candidate-medicalStatus"
-                    name="medicalStatus"
-                    className={INPUT_CLS}
-                    value={form.medicalStatus}
-                    onChange={(e) =>
-                      setForm({ ...form, medicalStatus: e.target.value as "" | "PENDING" | "FIT" | "UNFIT" })
-                    }
-                  >
-                    <option value="">{t("غير محدد / اختر", "Not specified / Select")}</option>
-                    <option value="PENDING">{t("قيد الانتظار", "Pending")}</option>
-                    <option value="FIT">{t("لائق طبياً", "Medically Fit")}</option>
-                    <option value="UNFIT">{t("غير لائق طبياً", "Medically Unfit")}</option>
-                  </select>
-                  {renderAddHint("medicalStatus", form.medicalStatus)}
-                </Field>
 
                 <Field label={t("الراتب المتوقع (ر.س)", "Expected Salary (SAR)")} htmlFor="add-candidate-salary">
                   <Input
@@ -2483,18 +2459,6 @@ export function CandidatesView({
               value={editForm.passportNumber}
               onChange={(e) => setEditForm({ ...editForm, passportNumber: e.target.value })}
             />
-          </Field>
-          <Field label={t("حالة الفحص الطبي", "Medical Status")}>
-            <select
-              className={INPUT_CLS}
-              value={editForm.medicalStatus}
-              onChange={(e) => setEditForm({ ...editForm, medicalStatus: e.target.value as "" | "PENDING" | "FIT" | "UNFIT" })}
-            >
-              <option value="">{t("غير محدد / اختر", "Not specified / Select")}</option>
-              <option value="PENDING">{t("قيد الانتظار", "Pending")}</option>
-              <option value="FIT">{t("لائق طبياً", "Medically Fit")}</option>
-              <option value="UNFIT">{t("غير لائق طبياً", "Medically Unfit")}</option>
-            </select>
           </Field>
 
           {!rbac.hideFinancialAmounts && (

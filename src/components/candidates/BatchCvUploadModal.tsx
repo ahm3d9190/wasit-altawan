@@ -30,7 +30,6 @@ const EMPTY_SINGLE_FORM = {
   experienceYears: "",
   gccExperience: false,
   hasVideo: false,
-  medicalStatus: "" as "" | "PENDING" | "FIT" | "UNFIT",
   heightCm: "",
   weightKg: "",
   skills: "",
@@ -47,7 +46,6 @@ const TRACKED_SINGLE_FIELDS = [
   "passportNumber",
   "expectedSalarySar",
   "experienceYears",
-  "medicalStatus",
   "heightCm",
   "weightKg",
   "skills",
@@ -270,7 +268,6 @@ export function BatchCvUploadModal({
         experienceYears: f.experienceYears !== null && f.experienceYears !== undefined ? String(f.experienceYears) : "",
         gccExperience: f.gccExperience === true,
         hasVideo: f.hasVideo === true,
-        medicalStatus: (f.medicalStatus ?? "") as "" | "PENDING" | "FIT" | "UNFIT",
         heightCm: f.heightCm !== null && f.heightCm !== undefined ? String(f.heightCm) : "",
         weightKg: f.weightKg !== null && f.weightKg !== undefined ? String(f.weightKg) : "",
         skills: Array.isArray(f.skills) && f.skills.length > 0 ? f.skills.join("، ") : "",
@@ -362,7 +359,6 @@ export function BatchCvUploadModal({
           experienceYears: singleForm.experienceYears.trim() ? Number(singleForm.experienceYears) : null,
           gccExperience: singleForm.gccExperience,
           hasVideo: singleForm.hasVideo,
-          medicalStatus: singleForm.medicalStatus || null,
           heightCm: singleForm.heightCm.trim() ? Number(singleForm.heightCm) : null,
           weightKg: singleForm.weightKg.trim() ? Number(singleForm.weightKg) : null,
           skills: singleForm.skills
@@ -744,21 +740,6 @@ export function BatchCvUploadModal({
                         {singleExpNote}
                       </span>
                     )}
-                  </Field>
-                  <Field label={t("حالة الفحص الطبي", "Medical Status")}>
-                    <select
-                      className={INPUT_CLS}
-                      value={singleForm.medicalStatus}
-                      onChange={(e) =>
-                        updateSingle("medicalStatus", e.target.value as "" | "PENDING" | "FIT" | "UNFIT")
-                      }
-                    >
-                      <option value="">{t("غير محدد / اختر", "Not specified / Select")}</option>
-                      <option value="PENDING">{t("قيد الانتظار", "Pending")}</option>
-                      <option value="FIT">{t("لائق طبياً", "Medically Fit")}</option>
-                      <option value="UNFIT">{t("غير لائق طبياً", "Medically Unfit")}</option>
-                    </select>
-                    {renderFieldHint("medicalStatus", singleForm.medicalStatus)}
                   </Field>
                   <Field label={t("الطول (سم)", "Height (cm)")}>
                     <input
