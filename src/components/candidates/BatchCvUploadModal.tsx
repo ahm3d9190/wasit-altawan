@@ -17,6 +17,13 @@ import { apiRequest } from "../../lib/api";
 import type { ExperienceCalculationSource, ParsedCvEvidence, ParsedCvResult } from "../../shared/types";
 import { STANDARD_PROFESSIONS, STANDARD_RELIGIONS, WORLD_NATIONALITIES } from "../../shared/referenceCatalog.ts";
 import { SmartCombobox } from "../ui/SmartCombobox.tsx";
+import { CandidateExtraFieldsSection } from "./CandidateExtraFieldsSection.tsx";
+import {
+  EMPTY_CANDIDATE_EXTRA_FIELDS,
+  buildCandidateExtraPayload,
+  mergeSkillsWithChips,
+  type CandidateExtraFieldsState,
+} from "../../shared/candidateIntakeCatalog.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_TEAL, Field, INPUT_CLS, InlineAlert, Modal } from "../ui";
 
 const EMPTY_SINGLE_FORM = {
@@ -193,6 +200,9 @@ export function BatchCvUploadModal({
   const [singleExpSource, setSingleExpSource] = useState<ExperienceCalculationSource>(null);
   const [singleExpNote, setSingleExpNote] = useState<string | null>(null);
   const [singleLanguage, setSingleLanguage] = useState<ParsedCvResult["language"]>("unknown");
+  const [singleExtra, setSingleExtra] = useState<CandidateExtraFieldsState>({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
+  const [batchExtra, setBatchExtra] = useState<CandidateExtraFieldsState>({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
+  const [batchIsFolder, setBatchIsFolder] = useState(false);
 
   const resetSingleMeta = () => {
     setSingleForm({ ...EMPTY_SINGLE_FORM });
@@ -201,12 +211,15 @@ export function BatchCvUploadModal({
     setSingleExpSource(null);
     setSingleExpNote(null);
     setSingleLanguage("unknown");
+    setSingleExtra({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
   };
 
   const resetAll = () => {
     setQueue([]);
     setBatchRunning(false);
     setBatchFinished(false);
+    setBatchIsFolder(false);
+    setBatchExtra({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
     setSingleFile(null);
     setSingleBase64("");
     setSingleDuplicate(null);
@@ -281,6 +294,12 @@ export function BatchCvUploadModal({
         }
       }
       setSingleForm(nextForm);
+      setSingleExtra({
+        ...EMPTY_CANDIDATE_EXTRA_FIELDS,
+        email: typeof f.email === "string" ? f.email : "",
+        phone: typeof f.phone === "string" ? f.phone : "",
+        whatsapp: typeof f.phone === "string" ? f.phone : "",
+      });
       setSingleEvidence(p.evidence || {});
       setSingleMissingFields(missing);
       setSingleExpSource(p.experienceSource ?? null);
@@ -293,17 +312,19 @@ export function BatchCvUploadModal({
     }
   };
 
-  const enqueueFiles = async (entries: Array<{ file: File; path: string }>) => {
+  const enqueueFiles = async (entries: Array<{ file: File; path: string }>, fromFolder = false) => {
     const validOrReportable = entries.filter((e) => !e.file.name.startsWith("."));
     if (validOrReportable.length === 0) return;
 
     // If queue is empty and exactly 1 file was chosen, open rich single-file review + Markdown editor
-    if (queue.length === 0 && validOrReportable.length === 1 && !batchRunning) {
+    if (queue.length === 0 && validOrReportable.length === 1 && !batchRunning && !fromFolder) {
       await prepareSingleFile(validOrReportable[0].file);
       return;
     }
 
     // Multi-file or folder batch mode
+    const hasNestedPath = fromFolder || validOrReportable.some((e) => e.path.includes("/"));
+    if (hasNestedPath) setBatchIsFolder(true);
     setSingleFile(null);
     setSingleDuplicate(null);
     setSingleError("");
@@ -361,12 +382,10 @@ export function BatchCvUploadModal({
           hasVideo: singleForm.hasVideo,
           heightCm: singleForm.heightCm.trim() ? Number(singleForm.heightCm) : null,
           weightKg: singleForm.weightKg.trim() ? Number(singleForm.weightKg) : null,
-          skills: singleForm.skills
-            .split(/[,،]/)
-            .map((s) => s.trim())
-            .filter(Boolean),
+          skills: mergeSkillsWithChips(singleForm.skills, singleExtra.selectedSkills),
           cvSource: singleForm.cvSource.trim() || null,
           cvMarkdown: singleForm.cvMarkdown.trim() || null,
+          ...buildCandidateExtraPayload(singleExtra),
           driveFileId: driveMeta?.driveFileId || null,
           driveWebViewLink: driveMeta?.driveWebViewLink || null,
           driveAccountEmail: driveMeta?.driveAccountEmail || driveEmail || null,
@@ -417,6 +436,7 @@ export function BatchCvUploadModal({
           }
         }
 
+        const batchDefaultsPayload = buildCandidateExtraPayload(batchExtra, { omitEmpty: true });
         const res = await apiRequest<{
           candidate: { code: string; fullName: string; cvMarkdown?: string | null };
         }>("/candidates/upload-cv", {
@@ -425,6 +445,11 @@ export function BatchCvUploadModal({
             fileName: item.file.name,
             mimeType: item.file.type || "application/octet-stream",
             contentBase64: base64,
+            ...batchDefaultsPayload,
+            ...(batchExtra.selectedSkills.length > 0
+              ? { skills: batchExtra.selectedSkills, mergeSkills: true }
+              : {}),
+            ...(batchIsFolder ? { intakeSource: "BULK_FOLDER" } : {}),
             driveFileId: driveMeta?.driveFileId || null,
             driveWebViewLink: driveMeta?.driveWebViewLink || null,
             driveAccountEmail: driveMeta?.driveAccountEmail || driveEmail || null,
@@ -499,7 +524,7 @@ export function BatchCvUploadModal({
         "يعالج النظام كل سيرة ذاتية على حدة، يفرّغ محتواها إلى Markdown منظّم، ويضيفها مباشرة إلى (ملفات السيرة الذاتية الكل).",
         "Processes each CV individually into structured Markdown and adds all parsed candidates directly to All CVs."
       )}
-      maxWidth="max-w-3xl"
+      maxWidth="max-w-5xl"
     >
       <div className="space-y-4">
         {/* Dropzone + Multi-file & Full Folder Buttons */}
@@ -543,7 +568,7 @@ export function BatchCvUploadModal({
                 path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name,
               }));
               e.target.value = "";
-              void enqueueFiles(list);
+              void enqueueFiles(list, true);
             }}
             className="hidden"
           />
@@ -794,6 +819,13 @@ export function BatchCvUploadModal({
                   </label>
                 </div>
 
+                <CandidateExtraFieldsSection
+                  value={singleExtra}
+                  onChange={setSingleExtra}
+                  lang={lang}
+                  defaultOpen
+                />
+
                 {/* Live Parsed Original-Language Markdown Box */}
                 <div className="border border-teal-200 rounded-xl p-3 bg-teal-50/30 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-[#167D83]">
@@ -932,6 +964,20 @@ export function BatchCvUploadModal({
                 </div>
               ))}
             </div>
+
+            {queuedCount > 0 && !batchRunning && (
+              <CandidateExtraFieldsSection
+                value={batchExtra}
+                onChange={setBatchExtra}
+                lang={lang}
+                defaultOpen
+                hidePassportDetails
+                titleAr="بيانات مشتركة تُطبَّق على كل ملفات الدفعة/المجلد (اختياري)"
+                titleEn="Shared Defaults Applied to All Batch/Folder Files (Optional)"
+                subtitleAr="الحقول الفارغة لا تستبدل البيانات المستخرجة تلقائياً من كل سيرة ذاتية — والمهارات المختارة تُدمج معها"
+                subtitleEn="Blank fields will not overwrite auto-extracted CV details — selected skills are merged"
+              />
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-1">
               <button type="button" onClick={handleClose} disabled={batchRunning} className={BTN_SECONDARY}>

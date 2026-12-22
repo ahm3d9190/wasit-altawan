@@ -29,6 +29,14 @@ import {
 import { exportStyledExcel } from "../shared/excelEngine.ts";
 import { CANDIDATE_EXCEL_COLUMNS } from "../shared/excelSchemas.ts";
 import { ExcelImportModal } from "../components/shared/ExcelImportModal.tsx";
+import { CandidateExtraFieldsSection } from "../components/candidates/CandidateExtraFieldsSection.tsx";
+import {
+  EMPTY_CANDIDATE_EXTRA_FIELDS,
+  buildCandidateExtraPayload,
+  mergeSkillsWithChips,
+  readCandidateExtraFields,
+  type CandidateExtraFieldsState,
+} from "../shared/candidateIntakeCatalog.ts";
 import {
   apiRequest,
   ApiError,
@@ -250,9 +258,11 @@ export function CandidatesView({
   const [addCvLanguage, setAddCvLanguage] = useState<ParsedCvResult["language"]>("unknown");
   const [addParsing, setAddParsing] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
+  const [addExtra, setAddExtra] = useState<CandidateExtraFieldsState>({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
 
   const resetAddCandidateModal = () => {
     setForm({ ...EMPTY_CANDIDATE_FORM });
+    setAddExtra({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
     setAddCvFile(null);
     setAddCvBase64(null);
     setAddCvDuplicate(null);
@@ -282,6 +292,7 @@ export function CandidatesView({
     status: "AVAILABLE_FOR_MATCHING" as CandidateRecord["status"],
     cvMarkdown: "",
   });
+  const [editExtra, setEditExtra] = useState<CandidateExtraFieldsState>({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
   const [editSaving, setEditSaving] = useState(false);
 
   const [evalForm, setEvalForm] = useState({
@@ -920,6 +931,7 @@ export function CandidatesView({
   // Optional CV upload inside Add Candidate modal (strict zero-hallucination reset!)
   const handleSelectAddFormCv = async (file: File | null) => {
     setForm({ ...EMPTY_CANDIDATE_FORM });
+    setAddExtra({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
     setAddCvFile(file);
     setAddCvBase64(null);
     setAddCvDuplicate(null);
@@ -993,6 +1005,12 @@ export function CandidatesView({
           }
         }
         setForm(nextForm);
+        setAddExtra({
+          ...EMPTY_CANDIDATE_EXTRA_FIELDS,
+          email: typeof f.email === "string" ? f.email : "",
+          phone: typeof f.phone === "string" ? f.phone : "",
+          whatsapp: typeof f.phone === "string" ? f.phone : "",
+        });
         setAddCvEvidence(p.evidence || {});
         setAddCvMissingFields(missing);
         setAddCvExpSource(p.experienceSource ?? null);
@@ -1034,10 +1052,8 @@ export function CandidatesView({
           expectedSalarySar: form.expectedSalarySar.trim() ? Number(form.expectedSalarySar) : null,
           heightCm: form.heightCm.trim() ? Number(form.heightCm) : null,
           weightKg: form.weightKg.trim() ? Number(form.weightKg) : null,
-          skills: form.skills
-            .split(/[،,]/)
-            .map((s) => s.trim())
-            .filter(Boolean),
+          skills: mergeSkillsWithChips(form.skills, addExtra.selectedSkills),
+          ...buildCandidateExtraPayload(addExtra),
           cvMarkdown: form.cvMarkdown.trim() || undefined,
           cvFile:
             addCvFile && addCvBase64
@@ -1088,6 +1104,16 @@ export function CandidatesView({
       status: cand.status,
       cvMarkdown: cand.cvMarkdown || "",
     });
+    const hydratedExtra = readCandidateExtraFields(cand);
+    if (cand.sourceMasked) {
+      hydratedExtra.phone = "";
+      hydratedExtra.whatsapp = "";
+      hydratedExtra.email = "";
+      hydratedExtra.emergencyContactName = "";
+      hydratedExtra.emergencyContactRelation = "";
+      hydratedExtra.emergencyContactPhone = "";
+    }
+    setEditExtra(hydratedExtra);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -1103,15 +1129,21 @@ export function CandidatesView({
         religion: editForm.religion,
         experienceYears: editForm.experienceYears.trim() ? Number(editForm.experienceYears) : 0,
         gccExperience: editForm.gccExperience,
-        skills: editForm.skills
-          .split(/[،,]/)
-          .map((s) => s.trim())
-          .filter(Boolean),
+        skills: mergeSkillsWithChips(editForm.skills, editExtra.selectedSkills),
         heightCm: editForm.heightCm ? Number(editForm.heightCm) : null,
         weightKg: editForm.weightKg ? Number(editForm.weightKg) : null,
         hasVideo: editForm.hasVideo,
         cvMarkdown: editForm.cvMarkdown,
+        ...buildCandidateExtraPayload(editExtra),
       };
+      if (rbac.hideSponsorDetails || editTarget.sourceMasked) {
+        delete payload.phone;
+        delete payload.whatsapp;
+        delete payload.email;
+        delete payload.emergencyContactName;
+        delete payload.emergencyContactRelation;
+        delete payload.emergencyContactPhone;
+      }
       if (!rbac.hideFinancialAmounts && editForm.expectedSalarySar.trim()) {
         payload.expectedSalarySar = Number(editForm.expectedSalarySar) || 1500;
       }
@@ -2350,6 +2382,15 @@ export function CandidatesView({
                 </div>
 
                 <div className="sm:col-span-2 lg:col-span-4">
+                  <CandidateExtraFieldsSection
+                    value={addExtra}
+                    onChange={setAddExtra}
+                    lang={lang}
+                    defaultOpen
+                  />
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-4">
                   <Field
                     label={t(
                       "التفريغ النصي للسيرة الذاتية (Markdown بلغته الأصلية — اختياري)",
@@ -2555,6 +2596,16 @@ export function CandidatesView({
               />
               <span>{t("يتوفر فيديو تعريفي", "Intro Video Available")}</span>
             </label>
+          </div>
+
+          <div className="sm:col-span-2 lg:col-span-4">
+            <CandidateExtraFieldsSection
+              value={editExtra}
+              onChange={setEditExtra}
+              lang={lang}
+              defaultOpen
+              hidePersonalAndContact={Boolean(rbac.hideSponsorDetails || editTarget?.sourceMasked)}
+            />
           </div>
 
           <div className="sm:col-span-2 lg:col-span-4">
