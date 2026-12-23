@@ -5,8 +5,10 @@ import {
   LANGUAGE_LEVEL_OPTIONS,
   MARITAL_STATUS_OPTIONS,
   RELATION_OPTIONS,
+  SERVICE_DELIVERY_TYPE_OPTIONS,
   SKILL_SUGGESTIONS,
   TRAVEL_AVAILABILITY_OPTIONS,
+  isBeautyOrSalonProfession,
   type CandidateExtraFieldsState,
 } from "../../shared/candidateIntakeCatalog.ts";
 import { sanitizeLatinNumberInput, toLatinDigits } from "../../shared/latinDigits.ts";
@@ -26,6 +28,7 @@ interface CandidateExtraFieldsSectionProps {
   defaultOpen?: boolean;
   hidePassportDetails?: boolean;
   hidePersonalAndContact?: boolean;
+  profession?: string;
 }
 
 export function CandidateExtraFieldsSection({
@@ -39,6 +42,7 @@ export function CandidateExtraFieldsSection({
   defaultOpen = true,
   hidePassportDetails = false,
   hidePersonalAndContact = false,
+  profession,
 }: CandidateExtraFieldsSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
   const [sameWhatsappAsPhone, setSameWhatsappAsPhone] = useState(
@@ -107,9 +111,12 @@ export function CandidateExtraFieldsSection({
     value.arabicLevel,
     value.englishLevel,
     value.otherLanguages,
+    value.serviceDeliveryType,
     value.selectedSkills.length > 0 ? "1" : "",
     value.applicantNotes,
   ].filter((x) => String(x || "").trim().length > 0).length;
+
+  const isBeautyProfession = isBeautyOrSalonProfession(profession, value.secondaryProfession);
 
   return (
     <div className="rounded-2xl border border-teal-200 bg-teal-50/40 overflow-hidden">
@@ -476,6 +483,45 @@ export function CandidateExtraFieldsSection({
                 </label>
               </div>
             </div>
+
+            {isBeautyProfession && (
+              <div className="mt-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#0F2933]">
+                    {t("نوع الخدمة (خاص بقطاع الصالونات والتجميل)", "Service Delivery Type (Beauty & Salon)")}
+                  </span>
+                  <span className="text-[11px] text-teal-800 font-semibold">
+                    {t("حدد نطاق قبول المرشحة للعمل", "Select where the candidate can serve clients")}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {SERVICE_DELIVERY_TYPE_OPTIONS.map((opt) => {
+                    const selected = value.serviceDeliveryType === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() =>
+                          patch("serviceDeliveryType", selected ? "" : opt.value)
+                        }
+                        className={`rounded-xl border px-3 py-2 text-start transition cursor-pointer ${
+                          selected
+                            ? "bg-teal-700 text-white border-teal-700 shadow-sm"
+                            : "bg-white text-slate-800 border-slate-200 hover:border-teal-400 hover:bg-teal-50"
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold">
+                          {lang === "ar" ? opt.labelAr : opt.labelEn}
+                        </div>
+                        <div className={`text-[10.5px] mt-0.5 leading-snug ${selected ? "text-teal-50" : "text-slate-500"}`}>
+                          {lang === "ar" ? opt.descAr : opt.descEn}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Section 5: Skill Chips & Notes */}

@@ -824,6 +824,7 @@ export function BatchCvUploadModal({
                   onChange={setSingleExtra}
                   lang={lang}
                   defaultOpen
+                  profession={singleForm.profession}
                 />
 
                 {/* Live Parsed Original-Language Markdown Box */}

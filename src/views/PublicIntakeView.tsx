@@ -25,6 +25,11 @@ import {
   STANDARD_RELIGIONS,
   WORLD_NATIONALITIES,
 } from "../shared/referenceCatalog.ts";
+import {
+  SERVICE_DELIVERY_TYPE_OPTIONS,
+  isBeautyOrSalonProfession,
+} from "../shared/candidateIntakeCatalog.ts";
+import type { ServiceDeliveryType } from "../shared/types.ts";
 
 interface QueuedIntakeFile {
   id: string;
@@ -106,6 +111,7 @@ const QUICK_UPLOAD_SLOTS: Array<{
   { docType: "VIDEO", labelAr: "فيديو تعريفي", labelEn: "Intro Video", accept: ".mp4,.webm,.mov" },
   { docType: "EXPERIENCE_CERT", labelAr: "شهادات خبرة", labelEn: "Certificates", accept: ".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" },
   { docType: "DRIVING_LICENSE", labelAr: "رخصة قيادة", labelEn: "Driving License", accept: ".pdf,.png,.jpg,.jpeg,.webp" },
+  { docType: "PORTFOLIO", labelAr: "الأعمال السابقة (صور / فيديو)", labelEn: "Previous Work (Photos / Video)", accept: "image/*,video/*,.mp4,.mov,.webm,.jpg,.jpeg,.png,.webp" },
 ];
 
 function computeAgeFromDobClient(dob: string): number | null {
@@ -205,6 +211,7 @@ export function PublicIntakeView({ token }: { token: string }) {
   const [expectedSalarySar, setExpectedSalarySar] = useState("");
   const [availabilityToTravel, setAvailabilityToTravel] = useState("فوراً");
   const [hasDrivingLicense, setHasDrivingLicense] = useState(false);
+  const [serviceDeliveryType, setServiceDeliveryType] = useState<ServiceDeliveryType | "">("");
 
   // 5. Languages & Skills
   const [arabicLevel, setArabicLevel] = useState("");
@@ -267,9 +274,9 @@ export function PublicIntakeView({ token }: { token: string }) {
   ) => {
     const selected = Array.from(e.target.files || []);
     e.target.value = "";
-    const remaining = Math.max(0, 10 - files.length);
+    const remaining = Math.max(0, 14 - files.length);
     if (remaining === 0) {
-      setSubmitError(t("الحد الأقصى 10 مرفقات لكل طلب", "Maximum 10 files per application"));
+      setSubmitError(t("الحد الأقصى 14 مرفق لكل طلب", "Maximum 14 files per application"));
       return;
     }
     for (const file of selected.slice(0, remaining)) {
@@ -403,6 +410,9 @@ export function PublicIntakeView({ token }: { token: string }) {
           expectedSalarySar: expectedSalarySar.trim() ? Number(expectedSalarySar) : null,
           availabilityToTravel: availabilityToTravel || null,
           hasDrivingLicense,
+          serviceDeliveryType: isBeautyOrSalonProfession(profession, secondaryProfession)
+            ? serviceDeliveryType || null
+            : null,
           arabicLevel: arabicLevel || null,
           englishLevel: englishLevel || null,
           otherLanguages: otherLanguages.trim() || null,
@@ -950,6 +960,36 @@ export function PublicIntakeView({ token }: { token: string }) {
                   />
                 </div>
 
+                {isBeautyOrSalonProfession(profession, secondaryProfession) && (
+                  <div className="sm:col-span-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3 space-y-2">
+                    <div className="font-bold text-[#0F2933]">
+                      نوع الخدمة (خاص بقطاع الصالونات والتجميل) <span className="font-normal text-teal-800">(Service Type)</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {SERVICE_DELIVERY_TYPE_OPTIONS.map((opt) => {
+                        const selected = serviceDeliveryType === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setServiceDeliveryType(selected ? "" : opt.value)}
+                            className={`rounded-xl border px-3 py-2 text-start transition cursor-pointer ${
+                              selected
+                                ? "bg-teal-700 text-white border-teal-700 shadow-sm"
+                                : "bg-white text-slate-800 border-slate-200 hover:border-teal-400 hover:bg-teal-50"
+                            }`}
+                          >
+                            <div className="text-xs font-extrabold">{opt.labelAr}</div>
+                            <div className={`text-[10.5px] mt-0.5 leading-snug ${selected ? "text-teal-50" : "text-slate-500"}`}>
+                              {opt.descAr}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label className="block font-bold text-[#0F2933] mb-1">
                     سنوات الخبرة <span className="font-normal text-slate-400">(Years of Experience)</span>
@@ -1150,7 +1190,7 @@ export function PublicIntakeView({ token }: { token: string }) {
             <SectionCard step={6} icon={<UploadCloud className="w-4 h-4" />} titleAr="المرفقات والمستندات" titleEn="Documents & Confirmation">
               <div className="space-y-3.5 text-xs">
                 <p className="text-[11px] text-slate-500">
-                  يمكنك رفع حتى <strong>10 ملفات</strong> (بحد أقصى <strong>5MB</strong> للملف الواحد). اختر نوع المرفق بالأسفل لرفعه وتصنيفه مباشرة:
+                  يمكنك رفع حتى <strong>14 ملفاً</strong> (بحد أقصى <strong>5MB</strong> للملف الواحد). اختر نوع المرفق بالأسفل لرفعه وتصنيفه مباشرة، ويمكنك إضافة صور أو فيديو للأعمال السابقة:
                 </p>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
