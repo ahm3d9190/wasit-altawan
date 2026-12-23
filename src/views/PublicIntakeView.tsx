@@ -21,14 +21,11 @@ import { BTN_TEAL, INPUT_CLS } from "../components/ui.tsx";
 import { sanitizeLatinNumberInput, toLatinDigits } from "../shared/latinDigits.ts";
 import { SmartCombobox } from "../components/ui/SmartCombobox.tsx";
 import {
-  STANDARD_PROFESSIONS,
   STANDARD_RELIGIONS,
   WORLD_NATIONALITIES,
 } from "../shared/referenceCatalog.ts";
-import {
-  SERVICE_DELIVERY_TYPE_OPTIONS,
-  isBeautyOrSalonProfession,
-} from "../shared/candidateIntakeCatalog.ts";
+import { isBeautyOrSalonProfession } from "../shared/candidateIntakeCatalog.ts";
+import { BeautyServiceTypeField, useProfessionsCatalog } from "../components/candidates/BeautyServiceTypeField.tsx";
 import type { ServiceDeliveryType } from "../shared/types.ts";
 
 interface QueuedIntakeFile {
@@ -211,6 +208,7 @@ export function PublicIntakeView({ token }: { token: string }) {
   const [expectedSalarySar, setExpectedSalarySar] = useState("");
   const [availabilityToTravel, setAvailabilityToTravel] = useState("فوراً");
   const [hasDrivingLicense, setHasDrivingLicense] = useState(false);
+  const professionsCatalog = useProfessionsCatalog();
   const [serviceDeliveryType, setServiceDeliveryType] = useState<ServiceDeliveryType | "">("");
 
   // 5. Languages & Skills
@@ -939,7 +937,7 @@ export function PublicIntakeView({ token }: { token: string }) {
                     required
                     value={profession}
                     onChange={setProfession}
-                    options={STANDARD_PROFESSIONS}
+                    options={professionsCatalog}
                     allowCustom
                     placeholder={t("ابحث أو اكتب المهنة...", "Search or enter profession...")}
                     inputClassName={INPUT_CLS}
@@ -948,47 +946,27 @@ export function PublicIntakeView({ token }: { token: string }) {
 
                 <div>
                   <label className="block font-bold text-[#0F2933] mb-1">
-                    مهنة إضافية إن وجدت <span className="font-normal text-slate-400">(Secondary Job)</span>
+                    مهنة إضافية إن وجدت <span className="font-normal text-slate-400">(Secondary / Multi Job)</span>
                   </label>
                   <SmartCombobox
                     value={secondaryProfession}
                     onChange={setSecondaryProfession}
-                    options={STANDARD_PROFESSIONS}
+                    options={professionsCatalog}
                     allowCustom
-                    placeholder={t("اختياري...", "Optional...")}
+                    placeholder={t("اختياري — أو افصل بين المهن بفاصلة...", "Optional — separate multiple by comma...")}
                     inputClassName={INPUT_CLS}
                   />
                 </div>
 
-                {isBeautyOrSalonProfession(profession, secondaryProfession) && (
-                  <div className="sm:col-span-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3 space-y-2">
-                    <div className="font-bold text-[#0F2933]">
-                      نوع الخدمة (خاص بقطاع الصالونات والتجميل) <span className="font-normal text-teal-800">(Service Type)</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {SERVICE_DELIVERY_TYPE_OPTIONS.map((opt) => {
-                        const selected = serviceDeliveryType === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setServiceDeliveryType(selected ? "" : opt.value)}
-                            className={`rounded-xl border px-3 py-2 text-start transition cursor-pointer ${
-                              selected
-                                ? "bg-teal-700 text-white border-teal-700 shadow-sm"
-                                : "bg-white text-slate-800 border-slate-200 hover:border-teal-400 hover:bg-teal-50"
-                            }`}
-                          >
-                            <div className="text-xs font-extrabold">{opt.labelAr}</div>
-                            <div className={`text-[10.5px] mt-0.5 leading-snug ${selected ? "text-teal-50" : "text-slate-500"}`}>
-                              {opt.descAr}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                <div className="sm:col-span-2">
+                  <BeautyServiceTypeField
+                    profession={profession}
+                    secondaryProfession={secondaryProfession}
+                    value={serviceDeliveryType}
+                    onChange={setServiceDeliveryType}
+                    lang={lang}
+                  />
+                </div>
 
                 <div>
                   <label className="block font-bold text-[#0F2933] mb-1">

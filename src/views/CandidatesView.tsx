@@ -30,6 +30,7 @@ import { exportStyledExcel } from "../shared/excelEngine.ts";
 import { CANDIDATE_EXCEL_COLUMNS } from "../shared/excelSchemas.ts";
 import { ExcelImportModal } from "../components/shared/ExcelImportModal.tsx";
 import { CandidateExtraFieldsSection } from "../components/candidates/CandidateExtraFieldsSection.tsx";
+import { BeautyServiceTypeField, useProfessionsCatalog } from "../components/candidates/BeautyServiceTypeField.tsx";
 import {
   EMPTY_CANDIDATE_EXTRA_FIELDS,
   buildCandidateExtraPayload,
@@ -96,7 +97,7 @@ import {
 } from "../lib/candidatesSmartFilter.ts";
 import { CompactCandidateCard } from "../components/candidates/CompactCandidateCard.tsx";
 import { SmartCombobox } from "../components/ui/SmartCombobox.tsx";
-import { STANDARD_PROFESSIONS, STANDARD_RELIGIONS, WORLD_NATIONALITIES } from "../shared/referenceCatalog.ts";
+import { STANDARD_RELIGIONS, WORLD_NATIONALITIES } from "../shared/referenceCatalog.ts";
 import { InternalInterviewActions } from "../components/candidates/InternalInterviewActions.tsx";
 import { BatchCvUploadModal } from "../components/candidates/BatchCvUploadModal.tsx";
 import { CandidateMarkdownModal } from "../components/candidates/CandidateMarkdownModal.tsx";
@@ -258,6 +259,7 @@ export function CandidatesView({
   const [addCvLanguage, setAddCvLanguage] = useState<ParsedCvResult["language"]>("unknown");
   const [addParsing, setAddParsing] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
+  const professionsCatalog = useProfessionsCatalog();
   const [addExtra, setAddExtra] = useState<CandidateExtraFieldsState>({ ...EMPTY_CANDIDATE_EXTRA_FIELDS });
   const [addPortfolioFiles, setAddPortfolioFiles] = useState<File[]>([]);
 
@@ -2282,11 +2284,21 @@ export function CandidatesView({
                     allowCustom
                     value={form.profession}
                     onChange={(v) => setForm({ ...form, profession: v })}
-                    options={STANDARD_PROFESSIONS}
+                    options={professionsCatalog}
                     placeholder={t("غير محدد / اختر المهنة...", "Not specified / Select profession...")}
                   />
                   {renderAddHint("profession", form.profession)}
                 </Field>
+
+                <div className="sm:col-span-2 lg:col-span-4">
+                  <BeautyServiceTypeField
+                    profession={form.profession}
+                    secondaryProfession={addExtra.secondaryProfession}
+                    value={addExtra.serviceDeliveryType}
+                    onChange={(next) => setAddExtra((prev) => ({ ...prev, serviceDeliveryType: next }))}
+                    lang={lang}
+                  />
+                </div>
 
                 <Field label={t("تاريخ الميلاد", "Date of Birth")} htmlFor="add-candidate-dob">
                   <LatinDateInput
@@ -2436,6 +2448,7 @@ export function CandidatesView({
                     lang={lang}
                     defaultOpen
                     profession={form.profession}
+                    hideBeautyServiceType
                   />
                 </div>
 
@@ -2570,10 +2583,20 @@ export function CandidatesView({
               allowCustom
               value={editForm.profession}
               onChange={(v) => setEditForm({ ...editForm, profession: v })}
-              options={STANDARD_PROFESSIONS}
+              options={professionsCatalog}
               placeholder={t("ابحث أو اختر المهنة...", "Search profession...")}
             />
           </Field>
+
+          <div className="sm:col-span-2 lg:col-span-4">
+            <BeautyServiceTypeField
+              profession={editForm.profession}
+              secondaryProfession={editExtra.secondaryProfession}
+              value={editExtra.serviceDeliveryType}
+              onChange={(next) => setEditExtra((prev) => ({ ...prev, serviceDeliveryType: next }))}
+              lang={lang}
+            />
+          </div>
 
           <Field label={t("تاريخ الميلاد", "Date of Birth")} required>
             <LatinDateInput
@@ -2704,6 +2727,7 @@ export function CandidatesView({
               lang={lang}
               defaultOpen
               profession={editForm.profession}
+              hideBeautyServiceType
               hidePersonalAndContact={Boolean(rbac.hideSponsorDetails || editTarget?.sourceMasked)}
             />
           </div>

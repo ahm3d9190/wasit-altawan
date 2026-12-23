@@ -1,5 +1,6 @@
 import type { CandidateRecord, ServiceDeliveryType } from "./types.ts";
 import { toLatinDigits } from "./latinDigits.ts";
+import { isRegisteredBeautyProfession } from "./referenceCatalog.ts";
 
 export const SERVICE_DELIVERY_TYPE_OPTIONS: Array<{
   value: ServiceDeliveryType;
@@ -32,12 +33,37 @@ export const SERVICE_DELIVERY_TYPE_OPTIONS: Array<{
 ];
 
 const BEAUTY_PROFESSION_RE =
-  /تجميل|كوافير|كوافيرة|صالون|مناكير|منيكير|بديكير|أظافر|اظافر|تقليم|مكياج|ميك\s*آب|ميكاب|شعر|صبغ|تسريح|استشوار|بروتين|كيراتين|حلاق|حلاقة|مساج|سبا|حناء|حنا|رموش|حواجب|بشرة|عناية بالبشرة|تنظيف بشرة|إزالة شعر|ازالة شعر|شمع|واكس|تاتو|beauty|salon|beautician|hair|stylist|nail|manicure|pedicure|makeup|make-up|spa|massage|henna|lash|brow|barber|facial|skin\s*care|wax|cosmet|aesthetic/i;
+  /تجميل|كوافير|كوافيرة|كوافيره|صالون|مناكير|منيكير|بديكير|أظافر|اظافر|تقليم|مكياج|ميك\s*آب|ميكاب|شعر|صبغ|تسريح|استشوار|سشوار|ضفائر|تجديل|بروتين|كيراتين|فيلر شعر|حلاق|حلاقة|مساج|تدليك|سبا|حمام\s*مغربي|حمام\s*تركي|عرائس|تجهيز\s*عرائس|حناء|حنا|نقش|رموش|حواجب|بشرة|بشره|فيشل|هايدرافيشل|عناية\s*بالبشرة|تنظيف\s*بشرة|إزالة\s*شعر|ازالة\s*شعر|شمع|واكس|حلاوة|تاتو|beauty|salon|beautician|hair|stylist|nail|manicure|pedicure|makeup|make-up|mua|spa|massage|henna|lash|brow|barber|facial|skin\s*care|wax|sugaring|cosmet|aesthetic|keratin|bridal|braid|moroccan\s*bath/i;
+
+function splitMultiProfessions(raw?: string | null): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[،,+|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Returns the exact list of professions (from primary and/or secondary/multi-profession inputs)
+ * that belong to the Beauty & Salon sector (matched by smart keywords OR custom/standard registry).
+ */
+export function getMatchedBeautyProfessions(
+  profession?: string | null,
+  secondary?: string | null
+): string[] {
+  const candidates = Array.from(
+    new Set([
+      ...splitMultiProfessions(profession),
+      ...splitMultiProfessions(secondary),
+    ])
+  );
+  return candidates.filter(
+    (name) => BEAUTY_PROFESSION_RE.test(name) || isRegisteredBeautyProfession(name)
+  );
+}
 
 export function isBeautyOrSalonProfession(profession?: string | null, secondary?: string | null): boolean {
-  const combined = `${profession || ""} ${secondary || ""}`.trim();
-  if (!combined) return false;
-  return BEAUTY_PROFESSION_RE.test(combined);
+  return getMatchedBeautyProfessions(profession, secondary).length > 0;
 }
 
 export function getServiceDeliveryLabel(
