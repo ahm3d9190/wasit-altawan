@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { BookmarkPlus, Minus, Plus, Trash2 } from "lucide-react";
 import {
-  calculateFinanceTaxSummary,
+  calculateAccountingTotals,
+  normalizeTaxMode,
   type FinanceLineItem,
   type FinanceTaxSummary,
   type TaxMode,
@@ -119,30 +120,33 @@ export function SmartTaxLineItemsBuilder({
   }, [openTagRowId, updatePortalPos]);
 
   const safeItems = items.length > 0 ? items : [createDefaultLineItem(0, "")];
-  const effectiveCustom = taxMode === "INCLUSIVE_VAT" ? true : customPerItemVat;
-  const summary = calculateFinanceTaxSummary(safeItems, taxMode, effectiveCustom, vatRate);
-  const vatPercentLabel = Math.round(summary.vatRate * 100);
-  const showRowVatCheckboxes = taxMode === "INCLUSIVE_VAT";
+  const normalizedMode = normalizeTaxMode(taxMode);
+  const effectiveCustom = normalizedMode === "INCLUSIVE_VAT" ? true : false;
+  const summary = calculateAccountingTotals(safeItems, normalizedMode, vatRate, effectiveCustom);
+  const displayVatRate = vatRate > 1 ? Math.round(vatRate) : Math.round(Math.max(0, vatRate) * 100);
+  const vatPercentLabel = summary.hideVatBreakdown ? displayVatRate : Math.round(summary.vatRate * 100);
+  const showRowVatCheckboxes = normalizedMode === "INCLUSIVE_VAT";
 
   const emit = (
     nextItems: FinanceLineItem[],
     nextTaxMode: TaxMode,
     nextCustomPerItemVat: boolean
   ) => {
-    const normalizedCustom = nextTaxMode === "INCLUSIVE_VAT" ? true : Boolean(nextCustomPerItemVat);
+    const cleanMode = normalizeTaxMode(nextTaxMode);
+    const normalizedCustom = cleanMode === "INCLUSIVE_VAT" ? true : false;
     const normalizedItems =
-      nextTaxMode === "ADD_VAT"
+      cleanMode === "ADD_VAT" || cleanMode === "NO_BREAKDOWN"
         ? nextItems.map((row) => ({ ...row, addVatOverride: false }))
         : nextItems;
     onChange({
       items: normalizedItems,
-      taxMode: nextTaxMode,
+      taxMode: cleanMode,
       customPerItemVat: normalizedCustom,
-      summary: calculateFinanceTaxSummary(
+      summary: calculateAccountingTotals(
         normalizedItems,
-        nextTaxMode,
-        normalizedCustom,
-        vatRate
+        cleanMode,
+        vatRate,
+        normalizedCustom
       ),
     });
   };
@@ -190,9 +194,12 @@ export function SmartTaxLineItemsBuilder({
   };
 
   const handleSelectTaxMode = (nextMode: TaxMode) => {
-    if (nextMode === taxMode) return;
-    if (nextMode === "ADD_VAT") {
+    const cleanNext = normalizeTaxMode(nextMode);
+    if (cleanNext === normalizedMode) return;
+    if (cleanNext === "ADD_VAT") {
       emit(safeItems, "ADD_VAT", false);
+    } else if (cleanNext === "NO_BREAKDOWN") {
+      emit(safeItems, "NO_BREAKDOWN", false);
     } else {
       // Automatically activate per-item custom tax logic behind the scenes when INCLUSIVE_VAT is chosen
       emit(safeItems, "INCLUSIVE_VAT", true);
@@ -512,7 +519,7 @@ export function SmartTaxLineItemsBuilder({
     </div>
   );
 
-  // Clean 2-option VAT Mode Controller (`مخصص` checkbox intentionally hidden from UI)
+  // Clean 3-option VAT Mode Controller matching the exact panel styling & spacing
   const taxModePanel = (
     <div className="rounded-xl border border-[#E2E8F0] bg-white p-3 space-y-2">
       <div className="text-xs font-extrabold text-[#0F2933]">
@@ -523,29 +530,51 @@ export function SmartTaxLineItemsBuilder({
           type="button"
           onClick={() => handleSelectTaxMode("ADD_VAT")}
           className={`rounded-lg border px-3 py-2 text-xs font-bold transition text-center ${
-            taxMode === "ADD_VAT"
+            normalizedMode === "ADD_VAT"
               ? "border-[#0F766E] bg-[#0F766E] text-white shadow-xs"
               : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F2933] hover:bg-teal-50/50"
           }`}
         >
-          {t(`إضافة الضريبة (${vatPercentLabel}%)`, `Add VAT (${vatPercentLabel}%)`)}
+          {t(`إضافة الضريبة (${displayVatRate}%)`, `Add VAT (${displayVatRate}%)`)}
         </button>
         <button
           type="button"
           onClick={() => handleSelectTaxMode("INCLUSIVE_VAT")}
           className={`rounded-lg border px-3 py-2 text-xs font-bold transition text-center ${
-            taxMode === "INCLUSIVE_VAT"
+            normalizedMode === "INCLUSIVE_VAT"
               ? "border-[#0F766E] bg-[#0F766E] text-white shadow-xs"
               : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F2933] hover:bg-teal-50/50"
           }`}
         >
-          {t(`شامل الضريبة (${vatPercentLabel}%)`, `VAT Inclusive (${vatPercentLabel}%)`)}
+          {t(`شامل الضريبة (${displayVatRate}%)`, `VAT Inclusive (${displayVatRate}%)`)}
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSelectTaxMode("NO_BREAKDOWN")}
+          className={`col-span-2 rounded-lg border px-3 py-2 text-xs font-bold transition text-center ${
+            normalizedMode === "NO_BREAKDOWN"
+              ? "border-[#0F766E] bg-[#0F766E] text-white shadow-xs"
+              : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F2933] hover:bg-teal-50/50"
+          }`}
+        >
+          {t("بدون تفصيل ضريبي / إجمالي", "No Tax Breakdown / Total")}
         </button>
       </div>
     </div>
   );
 
-  const summaryCard = (
+  const summaryCard = summary.hideVatBreakdown ? (
+    <div className="rounded-xl border border-[#CBD5E1] bg-white overflow-hidden shadow-xs">
+      <div className="px-3.5 py-3 flex items-center justify-between gap-2 bg-gradient-to-l from-[#ECFDF5] to-[#FFFBEB]/70">
+        <span className="text-xs sm:text-sm font-extrabold text-[#0F2933]">
+          {t("المبلغ الإجمالي:", "Total Amount:")}
+        </span>
+        <span className="text-base font-black text-[#0F766E] tabular-nums" dir="ltr">
+          {formatSarAmount(summary.grandTotal)} SAR
+        </span>
+      </div>
+    </div>
+  ) : (
     <div className="rounded-xl border border-[#CBD5E1] bg-white overflow-hidden shadow-xs divide-y divide-[#E2E8F0]">
       <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         {summary.hasExtractedVat ? (

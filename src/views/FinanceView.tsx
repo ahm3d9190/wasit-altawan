@@ -850,7 +850,11 @@ export function FinanceView({
       lang,
     });
     setPrintPreview({
-      title: `${inv.code} — ${t("فاتورة ضريبية رسمية", "Official Tax Invoice")}`,
+      title: `${inv.code} — ${
+        inv.taxMode === "NO_BREAKDOWN"
+          ? t("فاتورة مالية رسمية", "Official Financial Invoice")
+          : t("فاتورة ضريبية رسمية", "Official Tax Invoice")
+      }`,
       html,
       fileName: `${inv.code}.pdf`,
     });
@@ -1660,13 +1664,19 @@ export function FinanceView({
                           <div className="font-bold text-[#0F2933] tabular-nums" dir="ltr">
                             {formatSarAmount(inv.totalAmountSar, rbac.financialMasked)} SAR
                           </div>
-                          {!rbac.financialMasked && (inv.vatAmountSar || 0) > 0 && (
-                            <div className="text-[11px] text-[#64748B] tabular-nums" dir="ltr">
-                              VAT ({inv.vatRate ?? 15}%): {formatSarAmount(inv.vatAmountSar || 0)}
-                              {(inv.exemptGovFeesSar || 0) > 0
-                                ? ` · Gov: ${formatSarAmount(inv.exemptGovFeesSar || 0)}`
-                                : ""}
+                          {!rbac.financialMasked && inv.taxMode === "NO_BREAKDOWN" ? (
+                            <div className="text-[11px] text-[#64748B]">
+                              {t("بدون تفصيل ضريبي", "No tax breakdown")}
                             </div>
+                          ) : (
+                            !rbac.financialMasked && (inv.vatAmountSar || 0) > 0 && (
+                              <div className="text-[11px] text-[#64748B] tabular-nums" dir="ltr">
+                                VAT ({inv.vatRate ?? 15}%): {formatSarAmount(inv.vatAmountSar || 0)}
+                                {(inv.exemptGovFeesSar || 0) > 0
+                                  ? ` · Gov: ${formatSarAmount(inv.exemptGovFeesSar || 0)}`
+                                  : ""}
+                              </div>
+                            )
                           )}
                         </td>
                         <td className="px-4 py-3 text-xs">
@@ -2469,9 +2479,11 @@ export function FinanceView({
                           </div>
                           {!rbac.financialMasked && (
                             <div className="text-[11px] text-[#64748B] tabular-nums" dir="ltr">
-                              {q.vatIncluded
-                                ? `VAT ${q.vatRate ?? 15}%: ${formatSarAmount(q.vatAmountSar ?? 0)}`
-                                : t("بدون ضريبة", "No VAT")}
+                              {q.taxMode === "NO_BREAKDOWN"
+                                ? t("بدون تفصيل ضريبي", "No tax breakdown")
+                                : q.vatIncluded
+                                  ? `VAT ${q.vatRate ?? 15}%: ${formatSarAmount(q.vatAmountSar ?? 0)}`
+                                  : t("بدون ضريبة", "No VAT")}
                               {(q.exemptGovFeesSar || 0) > 0
                                 ? ` · Gov: ${formatSarAmount(q.exemptGovFeesSar || 0)}`
                                 : ""}

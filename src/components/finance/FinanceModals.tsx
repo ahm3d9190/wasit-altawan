@@ -30,7 +30,7 @@ import {
   type FinanceDelegateOption,
   type FinanceRequestOption,
 } from "../../lib/financeSmartFilter";
-import { calculateFinanceTaxSummary } from "../../shared/taxCalculator";
+import { calculateAccountingTotals } from "../../shared/taxCalculator";
 import { sanitizeLatinNumberInput, toLatinDigits } from "../../shared/latinDigits";
 import {
   createDefaultLineItem,
@@ -121,11 +121,11 @@ export function NewQuoteModal(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedReq?.id]);
 
-  const summary = calculateFinanceTaxSummary(
+  const summary = calculateAccountingTotals(
     lineItems,
     taxMode,
-    taxMode === "INCLUSIVE_VAT" ? true : customPerItemVat,
-    defaultVatRate
+    defaultVatRate,
+    taxMode === "INCLUSIVE_VAT" ? true : customPerItemVat
   );
 
   async function handleSubmit(e: React.FormEvent) {
@@ -138,8 +138,8 @@ export function NewQuoteModal(props: {
         requestId,
         baseAmountSar: summary.netBeforeVat,
         exemptGovFeesSar: 0,
-        vatIncluded: true,
-        vatRate: Math.round(summary.vatRate * 100),
+        vatIncluded: !summary.hideVatBreakdown,
+        vatRate: summary.hideVatBreakdown ? 0 : Math.round(summary.vatRate * 100),
         amountSar: summary.grandTotal,
         lineItems: summary.items.map((item) => ({
           id: item.id,
@@ -147,8 +147,8 @@ export function NewQuoteModal(props: {
           note: item.note.trim(),
           addVatOverride: item.addVatOverride,
         })),
-        taxMode,
-        customPerItemVat: taxMode === "INCLUSIVE_VAT" ? true : customPerItemVat,
+        taxMode: summary.taxMode,
+        customPerItemVat: summary.taxMode === "INCLUSIVE_VAT" ? true : false,
         originalEnteredTotalSar: summary.originalEnteredTotal,
         validDays: Math.max(1, Math.min(90, Number(validDays) || 14)),
         clientTaxNumber: clientTaxNumber.trim() || null,
@@ -368,11 +368,11 @@ export function NewInvoiceModal(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedReq?.id]);
 
-  const summary = calculateFinanceTaxSummary(
+  const summary = calculateAccountingTotals(
     lineItems,
     taxMode,
-    taxMode === "INCLUSIVE_VAT" ? true : customPerItemVat,
-    defaultVatRate
+    defaultVatRate,
+    taxMode === "INCLUSIVE_VAT" ? true : customPerItemVat
   );
 
   async function handleSubmit(e: React.FormEvent) {
@@ -385,8 +385,8 @@ export function NewInvoiceModal(props: {
         requestId,
         baseAmountSar: summary.netBeforeVat,
         exemptGovFeesSar: 0,
-        vatIncluded: true,
-        vatRate: Math.round(summary.vatRate * 100),
+        vatIncluded: !summary.hideVatBreakdown,
+        vatRate: summary.hideVatBreakdown ? 0 : Math.round(summary.vatRate * 100),
         totalAmountSar: summary.grandTotal,
         lineItems: summary.items.map((item) => ({
           id: item.id,
@@ -394,8 +394,8 @@ export function NewInvoiceModal(props: {
           note: item.note.trim(),
           addVatOverride: item.addVatOverride,
         })),
-        taxMode,
-        customPerItemVat: taxMode === "INCLUSIVE_VAT" ? true : customPerItemVat,
+        taxMode: summary.taxMode,
+        customPerItemVat: summary.taxMode === "INCLUSIVE_VAT" ? true : false,
         originalEnteredTotalSar: summary.originalEnteredTotal,
         dueDays: Math.max(1, Math.min(90, Number(dueDays) || 7)),
         clientTaxNumber: clientTaxNumber.trim() || null,

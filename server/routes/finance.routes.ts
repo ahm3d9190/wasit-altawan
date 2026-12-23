@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { z } from "zod";
 import {
   calculateFinanceTaxSummary,
+  normalizeTaxMode,
   type FinanceLineItem,
   type TaxMode,
 } from "../../src/shared/taxCalculator.ts";
@@ -771,7 +772,7 @@ export function registerFinanceRoutes(router: express.Router): void {
             })
           )
           .optional(),
-        taxMode: z.enum(["ADD_VAT", "INCLUSIVE_VAT"]).optional(),
+        taxMode: z.enum(["ADD_VAT", "INCLUSIVE_VAT", "NO_BREAKDOWN", "ADD_TAX", "INCLUSIVE"]).optional(),
         customPerItemVat: z.boolean().optional(),
         originalEnteredTotalSar: z.number().nonnegative().optional(),
         validDays: z.number().int().min(1).max(90).optional(),
@@ -787,11 +788,12 @@ export function registerFinanceRoutes(router: express.Router): void {
       if (!request) throw new NotFoundError("الطلب");
       const customer = store.customers.find((c) => c.id === request.customerId);
 
+      const normalizedTaxMode: TaxMode = normalizeTaxMode(parsed.data.taxMode);
       const hasLineItems = Array.isArray(parsed.data.lineItems) && parsed.data.lineItems.length > 0;
       const taxSummary = hasLineItems
         ? calculateFinanceTaxSummary(
             parsed.data.lineItems as FinanceLineItem[],
-            (parsed.data.taxMode ?? "ADD_VAT") as TaxMode,
+            normalizedTaxMode,
             Boolean(parsed.data.customPerItemVat),
             parsed.data.vatRate ?? settings.defaultVatRate ?? 15
           )
@@ -801,9 +803,9 @@ export function registerFinanceRoutes(router: express.Router): void {
         ? {
             baseAmountSar: taxSummary.netBeforeVat,
             exemptGovFeesSar: 0,
-            vatRate: Math.round(taxSummary.vatRate * 100),
+            vatRate: taxSummary.hideVatBreakdown ? 0 : Math.round(taxSummary.vatRate * 100),
             vatAmountSar: taxSummary.vatAmount,
-            vatIncluded: true,
+            vatIncluded: !taxSummary.hideVatBreakdown,
             totalAmountSar: taxSummary.grandTotal,
           }
         : computeVatBreakdown({
@@ -926,7 +928,7 @@ export function registerFinanceRoutes(router: express.Router): void {
         const quoteTaxSummary = hasQuoteItems
           ? calculateFinanceTaxSummary(
               quote.lineItems!,
-              quote.taxMode ?? "ADD_VAT",
+              normalizeTaxMode(quote.taxMode),
               Boolean(quote.customPerItemVat),
               quote.vatRate ?? settings.defaultVatRate ?? 15
             )
@@ -935,9 +937,9 @@ export function registerFinanceRoutes(router: express.Router): void {
           ? {
               baseAmountSar: quoteTaxSummary.netBeforeVat,
               exemptGovFeesSar: 0,
-              vatRate: Math.round(quoteTaxSummary.vatRate * 100),
+              vatRate: quoteTaxSummary.hideVatBreakdown ? 0 : Math.round(quoteTaxSummary.vatRate * 100),
               vatAmountSar: quoteTaxSummary.vatAmount,
-              vatIncluded: true,
+              vatIncluded: !quoteTaxSummary.hideVatBreakdown,
               totalAmountSar: quoteTaxSummary.grandTotal,
             }
           : computeVatBreakdown({
@@ -1000,7 +1002,9 @@ export function registerFinanceRoutes(router: express.Router): void {
               debitSar: 0,
               creditSar: roundSar((invoice.baseAmountSar ?? invoice.totalAmountSar) + (invoice.exemptGovFeesSar ?? 0)),
             },
-            { accountCode: "2130", accountName: "ضريبة القيمة المضافة المستحقة (15%)", debitSar: 0, creditSar: invoice.vatAmountSar ?? 0 },
+            ...((invoice.vatAmountSar ?? 0) > 0
+              ? [{ accountCode: "2130", accountName: "ضريبة القيمة المضافة المستحقة (15%)", debitSar: 0, creditSar: invoice.vatAmountSar ?? 0 }]
+              : []),
           ],
         });
         recordFinanceAuditAndEntityLog({
@@ -1061,7 +1065,7 @@ export function registerFinanceRoutes(router: express.Router): void {
             })
           )
           .optional(),
-        taxMode: z.enum(["ADD_VAT", "INCLUSIVE_VAT"]).optional(),
+        taxMode: z.enum(["ADD_VAT", "INCLUSIVE_VAT", "NO_BREAKDOWN", "ADD_TAX", "INCLUSIVE"]).optional(),
         customPerItemVat: z.boolean().optional(),
         originalEnteredTotalSar: z.number().nonnegative().optional(),
         dueDays: z.number().int().min(1).max(90).optional(),
@@ -1076,11 +1080,12 @@ export function registerFinanceRoutes(router: express.Router): void {
       if (!request) throw new NotFoundError("الطلب");
       const customer = store.customers.find((c) => c.id === request.customerId);
 
+      const normalizedTaxMode: TaxMode = normalizeTaxMode(parsed.data.taxMode);
       const hasLineItems = Array.isArray(parsed.data.lineItems) && parsed.data.lineItems.length > 0;
       const taxSummary = hasLineItems
         ? calculateFinanceTaxSummary(
             parsed.data.lineItems as FinanceLineItem[],
-            (parsed.data.taxMode ?? "ADD_VAT") as TaxMode,
+            normalizedTaxMode,
             Boolean(parsed.data.customPerItemVat),
             parsed.data.vatRate ?? settings.defaultVatRate ?? 15
           )
@@ -1090,9 +1095,9 @@ export function registerFinanceRoutes(router: express.Router): void {
         ? {
             baseAmountSar: taxSummary.netBeforeVat,
             exemptGovFeesSar: 0,
-            vatRate: Math.round(taxSummary.vatRate * 100),
+            vatRate: taxSummary.hideVatBreakdown ? 0 : Math.round(taxSummary.vatRate * 100),
             vatAmountSar: taxSummary.vatAmount,
-            vatIncluded: true,
+            vatIncluded: !taxSummary.hideVatBreakdown,
             totalAmountSar: taxSummary.grandTotal,
           }
         : computeVatBreakdown({
@@ -1163,7 +1168,9 @@ export function registerFinanceRoutes(router: express.Router): void {
             debitSar: 0,
             creditSar: roundSar((invoice.baseAmountSar ?? invoice.totalAmountSar) + (invoice.exemptGovFeesSar ?? 0)),
           },
-          { accountCode: "2130", accountName: "ضريبة القيمة المضافة المستحقة (15%)", debitSar: 0, creditSar: invoice.vatAmountSar ?? 0 },
+          ...((invoice.vatAmountSar ?? 0) > 0
+            ? [{ accountCode: "2130", accountName: "ضريبة القيمة المضافة المستحقة (15%)", debitSar: 0, creditSar: invoice.vatAmountSar ?? 0 }]
+            : []),
         ],
       });
       recordFinanceAuditAndEntityLog({
@@ -2834,9 +2841,13 @@ export function registerFinanceRoutes(router: express.Router): void {
         return true;
       });
 
-      const taxableBaseSar = roundSar(invoices.reduce((s, i) => s + (i.baseAmountSar ?? 0), 0));
+      const taxableBaseSar = roundSar(
+        invoices.reduce((s, i) => s + (i.taxMode === "NO_BREAKDOWN" ? 0 : (i.baseAmountSar ?? 0)), 0)
+      );
       const exemptGovFeesSar = roundSar(invoices.reduce((s, i) => s + (i.exemptGovFeesSar ?? 0), 0));
-      const outputVatSar = roundSar(invoices.reduce((s, i) => s + (i.vatAmountSar ?? 0), 0));
+      const outputVatSar = roundSar(
+        invoices.reduce((s, i) => s + (i.taxMode === "NO_BREAKDOWN" ? 0 : (i.vatAmountSar ?? 0)), 0)
+      );
       const totalInvoicedSar = roundSar(invoices.reduce((s, i) => s + i.totalAmountSar, 0));
 
       res.json({

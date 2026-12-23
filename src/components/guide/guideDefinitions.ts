@@ -1049,6 +1049,28 @@ export interface GuideUpdateEntry {
  */
 export const GUIDE_WHATS_NEW: GuideUpdateEntry[] = [
   {
+    id: "upd-accounting-no-breakdown-mode",
+    date: "2026-12-23",
+    section: "finance",
+    titleAr: "خيار «بدون تفصيل ضريبي / إجمالي» في الحسابات والفواتير وعروض الأسعار",
+    titleEn: "No Tax Breakdown / Total Mode Across Accounting",
+    summaryAr:
+      "إضافة خيار ثالث بجانب إضافة الضريبة وشامل الضريبة للاحتفاظ بقيم البنود كما هي دون ضرب أو قسمة على 1.15، مع إخفاء صف وقيمة الضريبة في بطاقة الملخص والجداول والطباعة/PDF وحفظ الخيار على السجل.",
+    summaryEn:
+      "Added a third 'No Tax Breakdown / Total' VAT mode across quotes, invoices, modals, and print/PDF templates that preserves exact line-item amounts, hides VAT breakdown rows/columns, and persists taxMode on each record.",
+  },
+  {
+    id: "upd-pdf-print-pagination-fix",
+    date: "2026-12-23",
+    section: "reports",
+    titleAr: "تحسين تنسيق الطباعة وتصدير PDF لجميع التقارير",
+    titleEn: "Clean A4 Print & PDF Pagination Across All Reports",
+    summaryAr:
+      "تجميع التوقيعات والختم ورمز التحقق QR وتذييل بيانات المكتب في كتلة واحدة لا تنقسم بين الصفحات، إزالة قص overflow المخفي، منع انقسام صفوف الجداول وبطاقات المؤشرات والعناوين اليتيمة، وضبط هوامش A4 إلى 10mm 12mm مع ملاءمة التقارير من صفحة واحدة دون صفحة ثانية فارغة.",
+    summaryEn:
+      "Grouped signatures, stamp, QR code, and company footer into one indivisible block, removed print-breaking overflow clipping, protected table rows/KPI cards and headings from awkward breaks, and aligned A4 10mm 12mm pagination for both print and direct PDF export.",
+  },
+  {
     id: "upd-beauty-professions-registry",
     date: "2026-12-23",
     section: "candidates",

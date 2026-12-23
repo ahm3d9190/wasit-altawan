@@ -1,4 +1,5 @@
-export type TaxMode = "ADD_VAT" | "INCLUSIVE_VAT";
+export type TaxMode = "ADD_VAT" | "INCLUSIVE_VAT" | "NO_BREAKDOWN";
+export type TaxModeInput = TaxMode | "ADD_TAX" | "INCLUSIVE";
 
 export interface FinanceLineItem {
   id: string;
@@ -20,6 +21,7 @@ export interface FinanceTaxSummary {
   vatAmount: number;
   grandTotal: number;
   hasExtractedVat: boolean;
+  hideVatBreakdown: boolean;
   taxMode: TaxMode;
   customPerItemVat: boolean;
   vatRate: number;
@@ -32,17 +34,36 @@ export function round2(value: number): number {
 }
 
 /**
+ * Normalizes any persisted or client-supplied tax mode alias into the canonical
+ * TaxMode union while remaining fully backward-compatible with legacy records.
+ */
+export function normalizeTaxMode(mode?: TaxModeInput | string | null): TaxMode {
+  if (mode === "NO_BREAKDOWN") return "NO_BREAKDOWN";
+  if (mode === "INCLUSIVE_VAT" || mode === "INCLUSIVE") return "INCLUSIVE_VAT";
+  return "ADD_VAT";
+}
+
+/**
  * Pure, deterministic Saudi VAT (default 15%) calculation engine shared between
- * frontend and backend with exact 2-decimal reconciliation so that
- * `netBeforeVat + vatAmount === grandTotal`.
+ * frontend, backend, modals, and print/PDF templates with exact 2-decimal reconciliation.
+ * Supports:
+ * - "ADD_VAT": adds VAT on top of each entered amount
+ * - "INCLUSIVE_VAT": extracts VAT from each entered amount (or adds per-row if overridden)
+ * - "NO_BREAKDOWN": keeps entered line-item amounts untouched with zero VAT breakdown
  */
 export function calculateFinanceTaxSummary(
   items: FinanceLineItem[],
-  taxMode: TaxMode = "ADD_VAT",
+  taxModeInput: TaxModeInput = "ADD_VAT",
   customPerItemVat = false,
   vatRate = 0.15
 ): FinanceTaxSummary {
-  const effectiveRate = vatRate > 1 ? vatRate / 100 : Math.max(0, vatRate);
+  const taxMode = normalizeTaxMode(taxModeInput);
+  const effectiveRate =
+    taxMode === "NO_BREAKDOWN"
+      ? 0
+      : vatRate > 1
+        ? vatRate / 100
+        : Math.max(0, vatRate);
   const isCustomActive = taxMode === "INCLUSIVE_VAT" && Boolean(customPerItemVat);
 
   let originalEnteredTotal = 0;
@@ -59,7 +80,13 @@ export function calculateFinanceTaxSummary(
     let total = 0;
     let isVatAddedOnRow = false;
 
-    if (taxMode === "ADD_VAT") {
+    if (taxMode === "NO_BREAKDOWN") {
+      // Case 0: Preserve exact entered amounts with no VAT multiplication or division
+      net = amount;
+      vat = 0;
+      total = amount;
+      isVatAddedOnRow = false;
+    } else if (taxMode === "ADD_VAT") {
       // Case 1: Add VAT on top of entered amount
       net = amount;
       vat = round2(net * effectiveRate);
@@ -105,6 +132,7 @@ export function calculateFinanceTaxSummary(
     vatAmount,
     grandTotal,
     hasExtractedVat: taxMode === "INCLUSIVE_VAT",
+    hideVatBreakdown: taxMode === "NO_BREAKDOWN",
     taxMode,
     customPerItemVat: isCustomActive,
     vatRate: effectiveRate,
@@ -112,3 +140,15 @@ export function calculateFinanceTaxSummary(
   };
 }
 
+/**
+ * Ergonomic shared helper for quotes, invoices, modals, and print/PDF views.
+ * Delegates directly to `calculateFinanceTaxSummary` so calculations never diverge.
+ */
+export function calculateAccountingTotals(
+  items: FinanceLineItem[],
+  taxMode: TaxModeInput = "ADD_VAT",
+  vatRate = 0.15,
+  customPerItemVat = false
+): FinanceTaxSummary {
+  return calculateFinanceTaxSummary(items, taxMode, customPerItemVat, vatRate);
+}

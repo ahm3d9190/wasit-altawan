@@ -920,8 +920,8 @@ html[data-density="spacious"] table td {
 }
 
 @page {
-  size: A4 portrait;
-  margin: 12mm 14mm;
+  size: A4;
+  margin: 10mm 12mm;
   @top-left { content: none; }
   @top-center { content: none; }
   @top-right { content: none; }
@@ -1050,7 +1050,9 @@ html[data-density="spacious"] table td {
   body h2,
   body h3,
   body h4,
-  body caption {
+  body caption,
+  body .section-heading,
+  body .dist-title {
     break-after: avoid !important;
     page-break-after: avoid !important;
   }
@@ -1123,12 +1125,32 @@ html[data-density="spacious"] table td {
     box-shadow: none !important;
   }
 
-  /* Keep summary cards, signature blocks, and explicit print blocks intact */
+  /* Keep summary cards, KPI cards, footer/QR/stamp/signature blocks, and explicit print blocks intact */
   body .print-avoid-break,
   body .print-card,
-  body .print-signature-block {
+  body .print-signature-block,
+  body .print-bottom-block,
+  body .footer-bar,
+  body .signatures-qr-row,
+  body .signatures,
+  body .qr-verify-card,
+  body .kpi-box,
+  body .dist-card,
+  body .summary-card,
+  body .notes-box,
+  body .info-grid {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+
+  /* Slightly tighten vertical spacing so single-page reports fit comfortably on 1 A4 page */
+  body .print-doc .sheet,
+  body .print-doc .sheet.compact-a4 {
+    display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
   body .print-page-break-before {
@@ -1148,19 +1170,21 @@ html[data-density="spacious"] table td {
   }
 }
 
-/* Global Modal & Drawer Scroll Lock (prevents background page scrolling) */
-html.modal-open,
-html.modal-open body,
-html:has(.fixed.inset-0),
-html:has(.fixed.inset-0) body {
-  overflow: hidden !important;
-  overscroll-behavior: none !important;
-}
+/* Global Modal & Drawer Scroll Lock (screen-only so it never breaks Chromium print pagination) */
+@media screen {
+  html.modal-open,
+  html.modal-open body,
+  html:has(.fixed.inset-0),
+  html:has(.fixed.inset-0) body {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
 
-html.modal-open main,
-html:has(.fixed.inset-0) main {
-  overflow: hidden !important;
-  pointer-events: none;
+  html.modal-open main,
+  html:has(.fixed.inset-0) main {
+    overflow: hidden !important;
+    pointer-events: none;
+  }
 }
 
 .fixed.inset-0,

@@ -12,7 +12,7 @@ import {
   type TaxMode,
   type VoucherRecord,
 } from "../shared/types.ts";
-import { calculateFinanceTaxSummary } from "../shared/taxCalculator.ts";
+import { calculateAccountingTotals, normalizeTaxMode } from "../shared/taxCalculator.ts";
 import { buildZatcaTlvBase64, renderQrSvg } from "./qrCode.ts";
 import { buildDefaultOfficeStampDataUrl, type StampPrintMode } from "./defaultOfficeStamp.ts";
 import { toLatinDigits } from "../shared/latinDigits.ts";
@@ -157,8 +157,8 @@ function wrapA4Document(params: {
   <link href="${GOOGLE_FONTS_URL}" rel="stylesheet" crossorigin="anonymous">
   <style>
     @page {
-      size: A4 portrait;
-      margin: 9mm 11mm;
+      size: A4;
+      margin: 10mm 12mm;
       @top-left { content: none; }
       @top-center { content: none; }
       @top-right { content: none; }
@@ -170,6 +170,7 @@ function wrapA4Document(params: {
       margin: 0;
       padding: 0;
       background: #ffffff;
+      overflow: visible;
     }
     .print-doc, .print-doc * {
       box-sizing: border-box;
@@ -183,8 +184,9 @@ function wrapA4Document(params: {
       font-family: ${params.lang === "ar" ? "'Tajawal', 'Plus Jakarta Sans', Tahoma, Arial, sans-serif" : "'Plus Jakarta Sans', 'Tajawal', Arial, sans-serif"};
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
-      font-size: 12.5px;
-      line-height: 1.55;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow: visible;
       ${params.lang === "ar" ? "letter-spacing: 0 !important;" : ""}
     }
     .print-doc[dir="rtl"] * {
@@ -192,109 +194,110 @@ function wrapA4Document(params: {
     }
     .print-doc .sheet {
       width: 100%;
-      max-width: 190mm;
-      min-height: 274mm;
+      max-width: 186mm;
       margin: 0 auto;
-      padding: 9mm 11mm;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
+      padding: 8mm 10mm;
+      display: block;
       background: #ffffff;
+      overflow: visible;
     }
     .print-doc .sheet.compact-a4 {
-      padding: 7mm 10mm;
-      min-height: 270mm;
+      padding: 6mm 9mm;
     }
     .print-doc .sheet.compact-a4 .header-bar {
-      padding-bottom: 9px;
-      margin-bottom: 10px;
+      padding-bottom: 8px;
+      margin-bottom: 9px;
     }
     .print-doc .sheet.compact-a4 .brand-logo {
-      height: 48px;
+      height: 46px;
     }
     .print-doc .sheet.compact-a4 .info-grid {
-      padding: 8px 12px;
-      margin-bottom: 10px;
-      gap: 6px 14px;
+      padding: 7px 11px;
+      margin-bottom: 9px;
+      gap: 5px 12px;
     }
     .print-doc .sheet.compact-a4 .kpi-grid-4 {
-      gap: 8px;
-      margin-bottom: 10px;
+      gap: 7px;
+      margin-bottom: 9px;
     }
     .print-doc .sheet.compact-a4 .kpi-box {
-      padding: 7px 10px;
+      padding: 6px 9px;
     }
     .print-doc .sheet.compact-a4 .kpi-val {
-      font-size: 15px;
+      font-size: 14.5px;
       margin-top: 2px;
     }
     .print-doc .sheet.compact-a4 .dist-grid-3 {
-      gap: 8px;
-      margin-bottom: 10px;
+      gap: 7px;
+      margin-bottom: 9px;
     }
     .print-doc .sheet.compact-a4 .dist-card {
-      padding: 7px 10px;
+      padding: 6px 9px;
     }
     .print-doc .sheet.compact-a4 .dist-row {
       padding: 2px 0;
       font-size: 10.5px;
     }
     .print-doc .sheet.compact-a4 .section-heading {
-      margin: 9px 0 6px;
-      font-size: 12.5px;
+      margin: 8px 0 5px;
+      font-size: 12px;
     }
     .print-doc .sheet.compact-a4 table {
-      margin-bottom: 10px;
-      font-size: 11px;
+      margin-bottom: 9px;
+      font-size: 10.5px;
     }
     .print-doc .sheet.compact-a4 thead th,
     .print-doc .sheet.compact-a4 tbody td {
-      padding: 5px 7px;
+      padding: 4px 7px;
     }
     .print-doc .sheet.compact-a4 .signatures-qr-row {
-      margin-top: 12px;
-      margin-bottom: 8px;
+      margin-top: 10px;
+      margin-bottom: 6px;
     }
     .print-doc .sheet.compact-a4 .footer-bar {
-      padding-top: 8px;
-      font-size: 10px;
+      padding-top: 6px;
+      font-size: 9.5px;
     }
     .print-doc .report-title-bar {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      gap: 16px;
-      padding-bottom: 12px;
+      gap: 14px;
+      padding-bottom: 10px;
       border-bottom: 2px solid #CBD5E1;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .header-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      padding-bottom: 14px;
-      border-bottom: 3.5px solid #B8922E;
-      margin-bottom: 18px;
+      gap: 14px;
+      padding-bottom: 10px;
+      border-bottom: 3px solid #B8922E;
+      margin-bottom: 12px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .brand-group {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
     .print-doc .brand-logo {
-      height: 60px;
+      height: 54px;
       width: auto;
       object-fit: contain;
     }
     .print-doc .brand-title-ar {
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 800;
       color: #17243A;
       line-height: 1.25;
     }
     .print-doc .brand-title-en {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #475569;
       letter-spacing: 0.4px;
@@ -304,39 +307,41 @@ function wrapA4Document(params: {
       text-align: ${params.lang === "ar" ? "left" : "right"};
     }
     .print-doc .doc-type-title {
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 800;
       color: #17243A;
     }
     .print-doc .doc-code {
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       color: #0F766E;
       margin-top: 2px;
     }
     .print-doc .doc-sub {
-      font-size: 11px;
+      font-size: 10.5px;
       color: #64748B;
       margin-top: 2px;
     }
     .print-doc .info-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 10px 16px;
+      gap: 8px 14px;
       background: #F8FAFC;
       border: 1px solid #E2E8F0;
       border-radius: 8px;
-      padding: 12px 14px;
-      margin-bottom: 18px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .info-item-label {
-      font-size: 11px;
+      font-size: 10.5px;
       color: #64748B;
       font-weight: 500;
     }
     .print-doc .info-item-value {
-      font-size: 13px;
+      font-size: 12.5px;
       color: #17243A;
       font-weight: 700;
       margin-top: 2px;
@@ -348,14 +353,18 @@ function wrapA4Document(params: {
     .print-doc .summary-cards {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 18px;
+      gap: 8px;
+      margin-bottom: 12px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .summary-card {
       border: 1px solid #CBD5E1;
       border-radius: 8px;
-      padding: 12px;
+      padding: 9px 11px;
       background: #FFFFFF;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .summary-card.paid {
       border-color: #6EE7B7;
@@ -370,35 +379,43 @@ function wrapA4Document(params: {
       background: #F8FAFC;
     }
     .print-doc .summary-label {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #475569;
     }
     .print-doc .summary-value {
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 800;
       color: #17243A;
-      margin-top: 4px;
+      margin-top: 3px;
     }
     .print-doc .summary-card.paid .summary-value { color: #047857; }
     .print-doc .summary-card.remaining .summary-value { color: #B45309; }
     .print-doc table {
       width: 100%;
       border-collapse: collapse;
-      margin-bottom: 16px;
-      font-size: 12px;
+      margin-bottom: 12px;
+      font-size: 11.5px;
+      break-inside: auto;
+      page-break-inside: auto;
+    }
+    .print-doc thead { display: table-header-group; }
+    .print-doc tfoot { display: table-footer-group; }
+    .print-doc tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc thead th {
       background: #0F766E;
       color: #ffffff;
       font-weight: 700;
       text-align: ${params.lang === "ar" ? "right" : "left"};
-      padding: 8px 10px;
+      padding: 6px 9px;
       border: 1px solid #0D655E;
     }
     .print-doc tbody td {
-      padding: 8px 10px;
+      padding: 6px 9px;
       border: 1px solid #E2E8F0;
       vertical-align: top;
     }
@@ -409,26 +426,32 @@ function wrapA4Document(params: {
       border: 1px dashed #CBD5E1;
       background: #F8FAFC;
       border-radius: 8px;
-      padding: 10px 14px;
-      margin-bottom: 16px;
-      font-size: 12px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      font-size: 11.5px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .signatures {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 24px;
-      margin-top: 18px;
-      margin-bottom: 12px;
+      gap: 20px;
+      margin-top: 12px;
+      margin-bottom: 8px;
       break-inside: avoid;
       page-break-inside: avoid;
+    }
+    .print-doc .signatures.signatures-3 {
+      grid-template-columns: 1fr auto 1fr;
+      align-items: end;
     }
     .print-doc .signatures-qr-row {
       display: grid;
       grid-template-columns: 1fr 1fr auto;
-      gap: 20px;
+      gap: 16px;
       align-items: end;
-      margin-top: 16px;
-      margin-bottom: 10px;
+      margin-top: 10px;
+      margin-bottom: 6px;
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -437,22 +460,22 @@ function wrapA4Document(params: {
     }
     .print-doc .sig-box {
       text-align: center;
-      padding-top: 6px;
+      padding-top: 4px;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      min-height: 76px;
+      min-height: 62px;
     }
     .print-doc .sig-sub {
-      font-size: 10px;
+      font-size: 9.5px;
       color: #64748B;
       margin-top: 2px;
     }
     .print-doc .sig-line {
-      margin-top: 26px;
+      margin-top: 20px;
       border-top: 1px solid #94A3B8;
-      padding-top: 5px;
-      font-size: 11px;
+      padding-top: 4px;
+      font-size: 10.5px;
       color: #475569;
       font-weight: 700;
     }
@@ -462,7 +485,7 @@ function wrapA4Document(params: {
       align-items: center;
       justify-content: center;
       gap: 3px;
-      padding: 5px 7px;
+      padding: 4px 6px;
       border: 1px solid #CBD5E1;
       border-radius: 8px;
       background: #FFFFFF;
@@ -471,7 +494,7 @@ function wrapA4Document(params: {
     }
     .print-doc .qr-verify-label {
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 8.5px;
+      font-size: 8px;
       font-weight: 600;
       color: #475569;
       line-height: 1.2;
@@ -480,82 +503,132 @@ function wrapA4Document(params: {
       word-break: break-all;
     }
     .print-doc .print-bottom-block {
-      break-inside: avoid;
-      page-break-inside: avoid;
+      margin-top: 10px;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      display: block;
+      overflow: visible;
     }
     .print-doc .footer-bar {
-      margin-top: auto;
-      padding-top: 10px;
-      border-top: 3px solid #B8922E;
-      font-size: 10.5px;
+      margin-top: 6px;
+      padding-top: 8px;
+      border-top: 2.5px solid #B8922E;
+      font-size: 10px;
       color: #475569;
-      break-inside: avoid;
-      page-break-inside: avoid;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
     }
     .print-doc .footer-grid {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 6px 16px;
+      gap: 4px 14px;
       align-items: center;
     }
     .print-doc .footer-contacts {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
-      margin-top: 5px;
-      font-size: 10.5px;
+      gap: 12px;
+      margin-top: 4px;
+      font-size: 10px;
       color: #17243A;
       font-weight: 600;
     }
     .print-doc .kpi-grid-4 {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      margin-bottom: 16px;
+      gap: 8px;
+      margin-bottom: 11px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .kpi-box {
       border: 1px solid #E2E8F0;
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 8px 10px;
       background: #F8FAFC;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
-    .print-doc .kpi-label { font-size: 10.5px; color: #64748B; font-weight: 500; }
-    .print-doc .kpi-val { font-size: 16px; font-weight: 800; color: #17243A; margin-top: 3px; font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
+    .print-doc .kpi-label { font-size: 10px; color: #64748B; font-weight: 500; }
+    .print-doc .kpi-val { font-size: 15px; font-weight: 800; color: #17243A; margin-top: 2px; font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
     .print-doc .dist-grid-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 16px;
+      gap: 8px;
+      margin-bottom: 11px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .dist-card {
       border: 1px solid #E2E8F0;
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 8px 10px;
       break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .dist-title {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 800;
       color: #17243A;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
       border-bottom: 1px solid #E2E8F0;
-      padding-bottom: 4px;
+      padding-bottom: 3px;
+      break-after: avoid;
+      page-break-after: avoid;
     }
     .print-doc .dist-row {
       display: flex;
       justify-content: space-between;
-      padding: 3px 0;
-      font-size: 11.5px;
+      padding: 2px 0;
+      font-size: 10.5px;
       border-bottom: 1px dashed #F1F5F9;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .print-doc .dist-row:last-child { border-bottom: 0; }
     .print-doc .section-heading {
-      font-size: 13.5px;
+      font-size: 12.5px;
       font-weight: 800;
       color: #17243A;
-      margin: 14px 0 8px;
+      margin: 10px 0 6px;
       break-after: avoid;
+      page-break-after: avoid;
+    }
+    .print-doc .pipeline-grid-6 {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .print-doc .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px 12px;
+      margin-bottom: 12px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .print-doc .meta-card {
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 7px 10px;
+      background: #F8FAFC;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .print-doc .meta-label {
+      font-size: 10px;
+      color: #64748B;
+      font-weight: 600;
+    }
+    .print-doc .meta-value {
+      font-size: 12px;
+      color: #17243A;
+      font-weight: 700;
+      margin-top: 2px;
     }
     .print-doc .no-print,
     .print-doc .print-branding-header,
@@ -563,42 +636,168 @@ function wrapA4Document(params: {
       display: none !important;
       visibility: hidden !important;
     }
+    /* Shared compact print & PDF-export layout rules */
+    .print-doc.pdf-export-mode .sheet,
+    .print-doc.pdf-export-mode .sheet.compact-a4 {
+      display: block !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      min-height: 0 !important;
+      height: auto !important;
+      max-width: none !important;
+      overflow: visible !important;
+    }
+    .print-doc.pdf-export-mode .header-bar {
+      padding-bottom: 6px !important;
+      margin-bottom: 8px !important;
+    }
+    .print-doc.pdf-export-mode .brand-logo {
+      height: 46px !important;
+    }
+    .print-doc.pdf-export-mode .info-grid,
+    .print-doc.pdf-export-mode .summary-cards,
+    .print-doc.pdf-export-mode .kpi-grid-4,
+    .print-doc.pdf-export-mode .dist-grid-3,
+    .print-doc.pdf-export-mode .pipeline-grid-6,
+    .print-doc.pdf-export-mode .meta-grid {
+      margin-bottom: 8px !important;
+      gap: 6px !important;
+    }
+    .print-doc.pdf-export-mode .info-grid { padding: 7px 10px !important; }
+    .print-doc.pdf-export-mode .kpi-box,
+    .print-doc.pdf-export-mode .dist-card,
+    .print-doc.pdf-export-mode .summary-card,
+    .print-doc.pdf-export-mode .notes-box { padding: 6px 9px !important; }
+    .print-doc.pdf-export-mode .section-heading {
+      margin: 7px 0 4px !important;
+      font-size: 11.5px !important;
+    }
+    .print-doc.pdf-export-mode table {
+      margin-bottom: 8px !important;
+      font-size: 10.5px !important;
+    }
+    .print-doc.pdf-export-mode thead th,
+    .print-doc.pdf-export-mode tbody td { padding: 4px 6px !important; }
+    .print-doc.pdf-export-mode .signatures-qr-row,
+    .print-doc.pdf-export-mode .signatures {
+      margin-top: 8px !important;
+      margin-bottom: 4px !important;
+    }
+    .print-doc.pdf-export-mode .sig-box { min-height: 50px !important; }
+    .print-doc.pdf-export-mode .sig-line { margin-top: 14px !important; }
+    .print-doc.pdf-export-mode .print-bottom-block { margin-top: 6px !important; display: block !important; }
+    .print-doc.pdf-export-mode .footer-bar {
+      margin-top: 4px !important;
+      padding-top: 6px !important;
+      font-size: 9.5px !important;
+    }
     @media print {
-      body {
+      html, body {
         margin: 0 !important;
         padding: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
         background: #ffffff !important;
+        overflow: visible !important;
+      }
+      .print-doc,
+      .print-doc div,
+      .print-doc section,
+      .print-doc article,
+      .print-doc main,
+      .print-doc table,
+      .print-doc thead,
+      .print-doc tbody,
+      .print-doc tfoot,
+      .print-doc tr,
+      .print-doc form,
+      .print-doc fieldset {
         overflow: visible !important;
       }
       .print-doc .sheet,
       .print-doc .sheet.compact-a4 {
+        display: block !important;
         padding: 0 !important;
-        min-height: auto !important;
+        margin: 0 auto !important;
+        min-height: 0 !important;
+        height: auto !important;
         max-width: none !important;
+        overflow: visible !important;
       }
       .print-doc .header-bar {
-        padding-bottom: 8px !important;
-        margin-bottom: 10px !important;
+        padding-bottom: 6px !important;
+        margin-bottom: 8px !important;
+      }
+      .print-doc .brand-logo {
+        height: 46px !important;
       }
       .print-doc .info-grid,
+      .print-doc .summary-cards,
       .print-doc .kpi-grid-4,
-      .print-doc .dist-grid-3 {
-        margin-bottom: 9px !important;
+      .print-doc .dist-grid-3,
+      .print-doc .pipeline-grid-6,
+      .print-doc .meta-grid {
+        margin-bottom: 8px !important;
+        gap: 6px !important;
+      }
+      .print-doc .info-grid {
+        padding: 7px 10px !important;
+      }
+      .print-doc .kpi-box,
+      .print-doc .dist-card,
+      .print-doc .summary-card,
+      .print-doc .notes-box {
+        padding: 6px 9px !important;
+      }
+      .print-doc .section-heading {
+        margin: 7px 0 4px !important;
+        font-size: 11.5px !important;
       }
       .print-doc table {
         break-inside: auto !important;
         page-break-inside: auto !important;
-        margin-bottom: 10px !important;
+        margin-bottom: 8px !important;
+        font-size: 10.5px !important;
+      }
+      .print-doc thead th,
+      .print-doc tbody td {
+        padding: 4px 6px !important;
       }
       .print-doc thead { display: table-header-group !important; }
       .print-doc tfoot { display: table-footer-group !important; }
+      .print-doc tbody tr:first-child {
+        break-before: avoid !important;
+        page-break-before: avoid !important;
+      }
+      .print-doc .signatures-qr-row,
+      .print-doc .signatures {
+        margin-top: 8px !important;
+        margin-bottom: 4px !important;
+      }
+      .print-doc .sig-box {
+        min-height: 50px !important;
+      }
+      .print-doc .sig-line {
+        margin-top: 14px !important;
+      }
+      .print-doc .print-bottom-block {
+        margin-top: 6px !important;
+        display: block !important;
+      }
+      .print-doc .footer-bar {
+        margin-top: 4px !important;
+        padding-top: 6px !important;
+        font-size: 9.5px !important;
+      }
       .print-doc tr,
       .print-doc th,
       .print-doc td,
       .print-doc form fieldset,
       .print-doc form > div,
+      .print-doc .header-bar,
       .print-doc .info-grid,
       .print-doc .summary-cards,
+      .print-doc .summary-card,
       .print-doc .notes-box,
       .print-doc .signatures,
       .print-doc .signatures-qr-row,
@@ -606,14 +805,20 @@ function wrapA4Document(params: {
       .print-doc .print-bottom-block,
       .print-doc .footer-bar,
       .print-doc .kpi-box,
-      .print-doc .dist-card {
+      .print-doc .kpi-grid-4,
+      .print-doc .dist-card,
+      .print-doc .dist-row,
+      .print-doc .pipeline-grid-6,
+      .print-doc .meta-card {
         break-inside: avoid !important;
         page-break-inside: avoid !important;
       }
       .print-doc h1,
       .print-doc h2,
       .print-doc h3,
-      .print-doc .section-heading {
+      .print-doc h4,
+      .print-doc .section-heading,
+      .print-doc .dist-title {
         break-after: avoid !important;
         page-break-after: avoid !important;
       }
@@ -921,17 +1126,62 @@ function buildFinanceTaxItemsAndSummaryHtml(params: {
     grandTotal,
   } = params;
 
+  const normalizedMode = normalizeTaxMode(taxMode);
+  const isNoBreakdown = normalizedMode === "NO_BREAKDOWN";
   const hasLineItems = Array.isArray(lineItems) && lineItems.length > 0;
   const taxSummary = hasLineItems
-    ? calculateFinanceTaxSummary(lineItems, taxMode, customPerItemVat, vatRate)
+    ? calculateAccountingTotals(lineItems, normalizedMode, vatRate, customPerItemVat)
     : null;
 
-  const vatPct = taxSummary ? Math.round(taxSummary.vatRate * 100) : Math.round(vatRate);
+  const vatPct = isNoBreakdown ? 0 : taxSummary ? Math.round(taxSummary.vatRate * 100) : Math.round(vatRate);
   const netBeforeVat = taxSummary ? taxSummary.netBeforeVat : baseAmt;
-  const finalVatAmt = taxSummary ? taxSummary.vatAmount : vatAmt;
+  const finalVatAmt = isNoBreakdown ? 0 : taxSummary ? taxSummary.vatAmount : vatAmt;
   const finalGrandTotal = taxSummary ? taxSummary.grandTotal : grandTotal;
   const hasExtractedVat = taxSummary ? taxSummary.hasExtractedVat : false;
   const originalEnteredTotal = taxSummary ? taxSummary.originalEnteredTotal : grandTotal;
+
+  if (isNoBreakdown) {
+    const cleanRowsHtml = taxSummary
+      ? taxSummary.items
+          .map((item, idx) => {
+            const desc =
+              item.note.trim() ||
+              (lang === "ar"
+                ? `${defaultItemLabelAr} #${idx + 1} (${requestCode})`
+                : `${defaultItemLabelEn} #${idx + 1} (${requestCode})`);
+            return `
+              <tr>
+                <td>${escapeHtml(desc)}</td>
+                <td class="mono" dir="ltr" style="width:160px;text-align:end;font-weight:700;">${escapeHtml(fmtSar(item.amount, lang))}</td>
+              </tr>
+            `;
+          })
+          .join("")
+      : `
+          <tr>
+            <td>${lang === "ar" ? `${defaultItemLabelAr} (${requestCode})` : `${defaultItemLabelEn} (${requestCode})`}</td>
+            <td class="mono" dir="ltr" style="width:160px;text-align:end;font-weight:700;">${escapeHtml(fmtSar(grandTotal, lang))}</td>
+          </tr>
+        `;
+
+    return `
+      <table>
+        <thead>
+          <tr>
+            <th>${lang === "ar" ? "البيان / الملاحظة" : "Description / Note"}</th>
+            <th style="width:160px;text-align:end;">${lang === "ar" ? "المبلغ (ر.س)" : "Amount (SAR)"}</th>
+          </tr>
+        </thead>
+        <tbody>${cleanRowsHtml}</tbody>
+      </table>
+      <div style="margin-top:10px;border:1px solid #CBD5E1;border-radius:8px;overflow:visible;background:#FFFFFF;break-inside:avoid;page-break-inside:avoid;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#F0FDF4;font-size:13px;">
+          <span style="color:#17243A;font-weight:800;">${lang === "ar" ? "المبلغ الإجمالي:" : "Total Amount:"}</span>
+          <strong class="mono" dir="ltr" style="color:#0F5E63;font-weight:900;">${escapeHtml(fmtSar(finalGrandTotal, lang))}</strong>
+        </div>
+      </div>
+    `;
+  }
 
   const rowsHtml = taxSummary
     ? taxSummary.items
@@ -993,7 +1243,7 @@ function buildFinanceTaxItemsAndSummaryHtml(params: {
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
-    <div style="margin-top:10px;border:1px solid #CBD5E1;border-radius:8px;overflow:hidden;background:#FFFFFF;">
+    <div style="margin-top:10px;border:1px solid #CBD5E1;border-radius:8px;overflow:visible;background:#FFFFFF;break-inside:avoid;page-break-inside:avoid;">
       ${line1Html}
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;">
         <span style="color:#475569;font-weight:600;">${lang === "ar" ? `قيمة الضريبة المضافة (${vatPct}%):` : `VAT Amount (${vatPct}%):`}</span>
@@ -1021,19 +1271,22 @@ export function buildInvoicePrintHtml(params: {
   const statusLabel = localizeStatus(invoice.status, lang);
   const officeTax = office?.taxNumber || office?.settings?.financeSettings?.officeTaxNumber || null;
   const officeIban = office?.iban || office?.settings?.financeSettings?.officeIban || null;
-  const vatRate = invoice.vatRate ?? 15;
+  const isNoBreakdown = normalizeTaxMode(invoice.taxMode) === "NO_BREAKDOWN";
+  const vatRate = isNoBreakdown ? 0 : (invoice.vatRate ?? 15);
   const exemptGovFees = invoice.exemptGovFeesSar ?? 0;
-  const hasBreakdown = invoice.baseAmountSar !== undefined || invoice.vatAmountSar !== undefined || exemptGovFees > 0;
-  const baseAmt =
-    invoice.baseAmountSar !== undefined
-      ? invoice.baseAmountSar
-      : invoice.vatIncluded === false
-      ? Math.max(0, invoice.totalAmountSar - exemptGovFees)
-      : Math.round(((Math.max(0, invoice.totalAmountSar - exemptGovFees)) / (1 + vatRate / 100)) * 100) / 100;
-  const vatAmt =
-    invoice.vatAmountSar !== undefined
-      ? invoice.vatAmountSar
-      : Math.max(0, Math.round((invoice.totalAmountSar - exemptGovFees - baseAmt) * 100) / 100);
+  const hasBreakdown = !isNoBreakdown && (invoice.baseAmountSar !== undefined || invoice.vatAmountSar !== undefined || exemptGovFees > 0);
+  const baseAmt = isNoBreakdown
+    ? invoice.totalAmountSar
+    : invoice.baseAmountSar !== undefined
+    ? invoice.baseAmountSar
+    : invoice.vatIncluded === false
+    ? Math.max(0, invoice.totalAmountSar - exemptGovFees)
+    : Math.round(((Math.max(0, invoice.totalAmountSar - exemptGovFees)) / (1 + vatRate / 100)) * 100) / 100;
+  const vatAmt = isNoBreakdown
+    ? 0
+    : invoice.vatAmountSar !== undefined
+    ? invoice.vatAmountSar
+    : Math.max(0, Math.round((invoice.totalAmountSar - exemptGovFees - baseAmt) * 100) / 100);
 
   const zatcaTlvBase64 = buildZatcaTlvBase64({
     sellerName: office?.nameAr || office?.nameEn || "مكتب وسيط التعاون للاستقدام",
@@ -1076,8 +1329,8 @@ export function buildInvoicePrintHtml(params: {
         ${buildHeaderHtml({
           office,
           lang,
-          docTitleAr: "فاتورة ضريبية مبسطة / خدمات استقدام",
-          docTitleEn: "Official Recruitment Tax Invoice",
+          docTitleAr: isNoBreakdown ? "فاتورة مالية رسمية / خدمات استقدام" : "فاتورة ضريبية مبسطة / خدمات استقدام",
+          docTitleEn: isNoBreakdown ? "Official Recruitment Invoice" : "Official Recruitment Tax Invoice",
           docCode: invoice.code,
           dateLabel: `${lang === "ar" ? "تاريخ الإصدار:" : "Issued:"} ${fmtDate(invoice.createdAt, lang)}`,
           officeTaxNumber: officeTax,
@@ -1109,7 +1362,15 @@ export function buildInvoicePrintHtml(params: {
           </div>
         </div>
 
-        <div class="section-heading">${lang === "ar" ? "تفصيل البنود وضريبة القيمة المضافة" : "Itemized Breakdown & VAT Summary"}</div>
+        <div class="section-heading">${
+          isNoBreakdown
+            ? lang === "ar"
+              ? "تفصيل البنود والإجمالي"
+              : "Itemized Breakdown & Total"
+            : lang === "ar"
+            ? "تفصيل البنود وضريبة القيمة المضافة"
+            : "Itemized Breakdown & VAT Summary"
+        }</div>
         ${buildFinanceTaxItemsAndSummaryHtml({
           lang,
           requestCode,
@@ -1166,19 +1427,19 @@ export function buildInvoicePrintHtml(params: {
             : ""
         }
 
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: lang === "ar" ? "توقيع المحاسب / إدارة الحسابات" : "Accounting Officer Signature",
-            centerLabel: lang === "ar" ? "توقيع العميل / المستلم" : "Customer Signature",
-            office,
-            lang,
-            showStamp: true,
-            bottomQrHtml: qrSlots.bottomQrHtml,
-          })}
-        </div>
       </div>
 
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: lang === "ar" ? "توقيع المحاسب / إدارة الحسابات" : "Accounting Officer Signature",
+          centerLabel: lang === "ar" ? "توقيع العميل / المستلم" : "Customer Signature",
+          office,
+          lang,
+          showStamp: true,
+          bottomQrHtml: qrSlots.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
@@ -1199,20 +1460,23 @@ export function buildQuotePrintHtml(params: {
 }): string {
   const { quote, customerName, customerPhone, requestCode, office, lang } = params;
   const officeTax = office?.taxNumber || office?.settings?.financeSettings?.officeTaxNumber || null;
-  const vatRate = quote.vatRate ?? 15;
+  const isNoBreakdown = normalizeTaxMode(quote.taxMode) === "NO_BREAKDOWN";
+  const vatRate = isNoBreakdown ? 0 : (quote.vatRate ?? 15);
   const exemptGovFees = quote.exemptGovFeesSar ?? 0;
-  const baseAmt =
-    quote.baseAmountSar !== undefined
-      ? quote.baseAmountSar
-      : quote.vatIncluded
-      ? Math.round(((Math.max(0, quote.amountSar - exemptGovFees)) / (1 + vatRate / 100)) * 100) / 100
-      : Math.max(0, quote.amountSar - exemptGovFees);
-  const vatAmt =
-    quote.vatAmountSar !== undefined
-      ? quote.vatAmountSar
-      : quote.vatIncluded
-      ? Math.max(0, Math.round((quote.amountSar - exemptGovFees - baseAmt) * 100) / 100)
-      : 0;
+  const baseAmt = isNoBreakdown
+    ? quote.amountSar
+    : quote.baseAmountSar !== undefined
+    ? quote.baseAmountSar
+    : quote.vatIncluded
+    ? Math.round(((Math.max(0, quote.amountSar - exemptGovFees)) / (1 + vatRate / 100)) * 100) / 100
+    : Math.max(0, quote.amountSar - exemptGovFees);
+  const vatAmt = isNoBreakdown
+    ? 0
+    : quote.vatAmountSar !== undefined
+    ? quote.vatAmountSar
+    : quote.vatIncluded
+    ? Math.max(0, Math.round((quote.amountSar - exemptGovFees - baseAmt) * 100) / 100)
+    : 0;
 
   const quoteHash = computeVerificationHash(`QUO|${quote.code}|${quote.createdAt}|${quote.amountSar}`);
   const qrSlots = buildDocumentQrSlots({
@@ -1270,7 +1534,15 @@ export function buildQuotePrintHtml(params: {
           </div>
         </div>
 
-        <div class="section-heading">${lang === "ar" ? "تفاصيل التسعير وضريبة القيمة المضافة" : "Pricing & VAT Breakdown"}</div>
+        <div class="section-heading">${
+          isNoBreakdown
+            ? lang === "ar"
+              ? "تفاصيل التسعير والإجمالي"
+              : "Pricing & Total"
+            : lang === "ar"
+            ? "تفاصيل التسعير وضريبة القيمة المضافة"
+            : "Pricing & VAT Breakdown"
+        }</div>
         ${buildFinanceTaxItemsAndSummaryHtml({
           lang,
           requestCode,
@@ -1292,19 +1564,19 @@ export function buildQuotePrintHtml(params: {
             : ""
         }
 
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: lang === "ar" ? "إدارة المبيعات والحسابات" : "Accounts & Sales Department",
-            centerLabel: lang === "ar" ? "موافقة وتوقيع العميل" : "Client Approval & Signature",
-            office,
-            lang,
-            showStamp: true,
-            bottomQrHtml: qrSlots.bottomQrHtml,
-          })}
-        </div>
       </div>
 
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: lang === "ar" ? "إدارة المبيعات والحسابات" : "Accounts & Sales Department",
+          centerLabel: lang === "ar" ? "موافقة وتوقيع العميل" : "Client Approval & Signature",
+          office,
+          lang,
+          showStamp: true,
+          bottomQrHtml: qrSlots.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
@@ -1429,25 +1701,25 @@ export function buildVoucherPrintHtml(params: {
             : ""
         }
 
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: lang === "ar" ? "أمين الصندوق / المحاسب" : "Cashier / Accountant",
-            centerLabel: isReceipt
-              ? lang === "ar"
-                ? "توقيع المسلم"
-                : "Payer Signature"
-              : lang === "ar"
-                ? "توقيع المستلم"
-                : "Recipient Signature",
-            office,
-            lang,
-            showStamp: true,
-            bottomQrHtml: qrSlots.bottomQrHtml,
-          })}
-        </div>
       </div>
 
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: lang === "ar" ? "أمين الصندوق / المحاسب" : "Cashier / Accountant",
+          centerLabel: isReceipt
+            ? lang === "ar"
+              ? "توقيع المسلم"
+              : "Payer Signature"
+            : lang === "ar"
+              ? "توقيع المستلم"
+              : "Recipient Signature",
+          office,
+          lang,
+          showStamp: true,
+          bottomQrHtml: qrSlots.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
@@ -1584,7 +1856,7 @@ export function buildAnalyticsReportPrintHtml(params: {
     vis.pipeline && pipelineFunnel && pipelineFunnel.length > 0
       ? `
       <div class="section-heading">${lang === "ar" ? "قمع مراحل الاستقدام والتحويل" : "End-to-End Recruitment Pipeline Funnel"}</div>
-      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:14px;">
+      <div class="pipeline-grid-6">
         ${pipelineFunnel
           .map(
             (st, i) => `
@@ -1753,19 +2025,19 @@ export function buildAnalyticsReportPrintHtml(params: {
             : ""
         }
 
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: lang === "ar" ? "إدارة التقارير والعمليات" : "Operations & Reporting",
-            centerLabel: lang === "ar" ? "اعتماد الإدارة العامة" : "General Manager Approval",
-            office,
-            lang,
-            showStamp: vis.stamp,
-            bottomQrHtml: analyticsQrSlots.bottomQrHtml,
-          })}
-        </div>
       </div>
 
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: lang === "ar" ? "إدارة التقارير والعمليات" : "Operations & Reporting",
+          centerLabel: lang === "ar" ? "اعتماد الإدارة العامة" : "General Manager Approval",
+          office,
+          lang,
+          showStamp: vis.stamp,
+          bottomQrHtml: analyticsQrSlots.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
@@ -1924,11 +2196,12 @@ export function buildLetterheadReportPrintHtml(params: {
           ${blocksHtml}
         </div>
 
+      </div>
+
+      <div class="print-bottom-block">
         ${
           showSignature || showStamp || letterQr.bottomQrHtml
-            ? `
-            <div class="print-bottom-block">
-              ${buildSignaturesQrRowHtml({
+            ? buildSignaturesQrRowHtml({
                 rightLabel: signatoryTitle || (lang === "ar" ? "إعداد وتحرير الخطاب" : "Prepared By"),
                 rightSub: signatoryName || undefined,
                 centerLabel: lang === "ar" ? "التوقيع والاعتماد الرسمي" : "Official Authorized Signature",
@@ -1936,14 +2209,11 @@ export function buildLetterheadReportPrintHtml(params: {
                 lang,
                 showStamp,
                 bottomQrHtml: letterQr.bottomQrHtml,
-              })}
-            </div>
-          `
+              })
             : ""
         }
+        ${customOfficeFooter}
       </div>
-
-      ${customOfficeFooter}
     </div>
   `;
 
@@ -2214,6 +2484,9 @@ export function buildRequestWorkOrderPrintHtml(params: {
             : ""
         }
 
+      </div>
+
+      <div class="print-bottom-block">
         <div class="signatures">
           <div class="sig-box">
             ${
@@ -2227,9 +2500,8 @@ export function buildRequestWorkOrderPrintHtml(params: {
             <div class="sig-line">${lang === "ar" ? "توقيع الموظف المسؤول" : "Assigned Officer Signature"}</div>
           </div>
         </div>
+        ${buildOfficeFooterHtml(office, lang)}
       </div>
-
-      ${buildOfficeFooterHtml(office, lang)}
     </div>
   `;
 
@@ -2335,10 +2607,11 @@ export async function downloadPdfFromPrintHtml(html: string, fileName: string): 
   host.appendChild(styleEl);
 
   const root = document.createElement("div");
-  root.className = "print-doc";
+  root.className = "print-doc pdf-export-mode";
   root.setAttribute("dir", dir);
   root.style.width = "794px";
   root.style.background = "#ffffff";
+  root.style.overflow = "visible";
   root.innerHTML = parsedDoc.body.innerHTML;
 
   if (logoDataUri) {
@@ -2392,12 +2665,137 @@ export async function downloadPdfFromPrintHtml(html: string, fileName: string): 
     );
 
     const targetEl = (root.querySelector(".sheet") as HTMLElement | null) || root;
+    targetEl.style.display = "block";
     targetEl.style.width = "794px";
     targetEl.style.maxWidth = "794px";
+    targetEl.style.minHeight = "0";
+    targetEl.style.height = "auto";
     targetEl.style.margin = "0";
+    targetEl.style.padding = "0";
+    targetEl.style.overflow = "visible";
+
+    // Match @page { size: A4; margin: 10mm 12mm; }
+    const pageWidthMm = 210;
+    const pageHeightMm = 297;
+    const marginXMm = 12;
+    const marginYMm = 10;
+    const contentWidthMm = pageWidthMm - marginXMm * 2; // 186mm
+    const contentHeightMm = pageHeightMm - marginYMm * 2; // 277mm
 
     const captureWidth = 794;
-    const captureHeight = Math.max(1123, Math.ceil(targetEl.scrollHeight));
+    const captureHeight = Math.ceil(targetEl.scrollHeight);
+    const pageContentHeightCssPx = Math.floor((captureWidth * contentHeightMm) / contentWidthMm);
+
+    // Measure atomic avoid-break blocks and keep-with-next headings in CSS px before rasterizing
+    const targetRect = targetEl.getBoundingClientRect();
+    const atomicSelector = [
+      ".print-bottom-block",
+      ".footer-bar",
+      ".signatures-qr-row",
+      ".signatures",
+      ".qr-verify-card",
+      ".header-bar",
+      ".info-grid",
+      ".summary-cards",
+      ".summary-card",
+      ".kpi-grid-4",
+      ".kpi-box",
+      ".dist-grid-3",
+      ".dist-card",
+      ".pipeline-grid-6",
+      ".meta-card",
+      ".notes-box",
+      "tbody tr",
+      "thead tr",
+      "tfoot tr",
+    ].join(", ");
+    const headingSelector = "h1, h2, h3, h4, .section-heading, .dist-title";
+
+    type BoxRange = { top: number; bottom: number; height: number; isBottomBlock: boolean };
+    const avoidRanges: BoxRange[] = [];
+    targetEl.querySelectorAll<HTMLElement>(atomicSelector).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.height <= 0) return;
+      const top = r.top - targetRect.top;
+      const bottom = r.bottom - targetRect.top;
+      avoidRanges.push({
+        top,
+        bottom,
+        height: r.height,
+        isBottomBlock: el.classList.contains("print-bottom-block"),
+      });
+    });
+
+    type HeadingKeep = { top: number; keepUntil: number };
+    const headingKeeps: HeadingKeep[] = [];
+    targetEl.querySelectorAll<HTMLElement>(headingSelector).forEach((h) => {
+      const hr = h.getBoundingClientRect();
+      if (hr.height <= 0) return;
+      const hTop = hr.top - targetRect.top;
+      let keepUntil = hr.bottom - targetRect.top + 64;
+      const next = h.nextElementSibling as HTMLElement | null;
+      if (next) {
+        const nr = next.getBoundingClientRect();
+        if (next.tagName === "TABLE") {
+          const firstRow = next.querySelector("tbody tr, thead tr") as HTMLElement | null;
+          const frHeight = firstRow ? firstRow.getBoundingClientRect().height : 36;
+          const thead = next.querySelector("thead") as HTMLElement | null;
+          const thHeight = thead ? thead.getBoundingClientRect().height : 28;
+          keepUntil = Math.max(keepUntil, nr.top - targetRect.top + thHeight + frHeight + 4);
+        } else {
+          keepUntil = Math.max(keepUntil, nr.top - targetRect.top + Math.min(nr.height, 96));
+        }
+      }
+      headingKeeps.push({ top: hTop, keepUntil });
+    });
+
+    // Compute clean CSS-pixel page break positions
+    const breakPointsCss: number[] = [0];
+    if (captureHeight > pageContentHeightCssPx + 14) {
+      let pageStart = 0;
+      let guard = 0;
+      while (pageStart + pageContentHeightCssPx < captureHeight && guard < 100) {
+        guard += 1;
+        let idealEnd = pageStart + pageContentHeightCssPx;
+        let adjustedEnd = idealEnd;
+
+        // 1. Push any indivisible block that would be sliced (prioritizing .print-bottom-block)
+        let changed = true;
+        let iter = 0;
+        while (changed && iter < 12) {
+          changed = false;
+          iter += 1;
+          for (const box of avoidRanges) {
+            if (box.height > pageContentHeightCssPx - 8) continue;
+            if (box.top > pageStart + 20 && box.top < adjustedEnd && box.bottom > adjustedEnd) {
+              const candidate = Math.floor(box.top) - 2;
+              if (candidate > pageStart + 20 && candidate < adjustedEnd) {
+                adjustedEnd = candidate;
+                changed = true;
+              }
+            }
+          }
+          // 2. Pull orphaned headings onto the next page with their following content
+          for (const hk of headingKeeps) {
+            if (hk.top > pageStart + 20 && hk.top < adjustedEnd && hk.keepUntil > adjustedEnd) {
+              const candidate = Math.floor(hk.top) - 2;
+              if (candidate > pageStart + 20 && candidate < adjustedEnd) {
+                adjustedEnd = candidate;
+                changed = true;
+              }
+            }
+          }
+        }
+
+        if (adjustedEnd <= pageStart + 40) {
+          adjustedEnd = idealEnd;
+        }
+        breakPointsCss.push(adjustedEnd);
+        pageStart = adjustedEnd;
+      }
+    }
+    breakPointsCss.push(captureHeight);
+
     const fontEmbedCSS = await getEmbeddedFontCss();
 
     const [{ toCanvas }, { jsPDF }] = await Promise.all([
@@ -2405,12 +2803,13 @@ export async function downloadPdfFromPrintHtml(html: string, fileName: string): 
       safeDynamicImport(() => import("jspdf"), "jspdf"),
     ]);
 
+    const pixelRatio = 2;
     let canvas: HTMLCanvasElement;
     try {
       canvas = await toCanvas(targetEl, {
         width: captureWidth,
         height: captureHeight,
-        pixelRatio: 2.5,
+        pixelRatio,
         backgroundColor: "#ffffff",
         cacheBust: false,
         fontEmbedCSS,
@@ -2419,7 +2818,7 @@ export async function downloadPdfFromPrintHtml(html: string, fileName: string): 
       canvas = await toCanvas(targetEl, {
         width: captureWidth,
         height: captureHeight,
-        pixelRatio: 2.5,
+        pixelRatio,
         backgroundColor: "#ffffff",
         cacheBust: false,
         skipFonts: true,
@@ -2427,37 +2826,40 @@ export async function downloadPdfFromPrintHtml(html: string, fileName: string): 
     }
 
     const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
-    const pageWidthMm = 210;
-    const pageHeightMm = 297;
+    const scaleY = canvas.height / captureHeight;
     const imgWidthPx = canvas.width;
-    const imgHeightPx = canvas.height;
-    const pageHeightPx = Math.floor((imgWidthPx * pageHeightMm) / pageWidthMm);
 
-    if (imgHeightPx <= pageHeightPx + 12) {
-      const renderedHeightMm = (imgHeightPx * pageWidthMm) / imgWidthPx;
-      const finalHeightMm = Math.min(pageHeightMm, renderedHeightMm);
-      const dataUrl = canvas.toDataURL("image/png");
-      pdf.addImage(dataUrl, "PNG", 0, 0, pageWidthMm, finalHeightMm, undefined, "FAST");
-    } else {
-      let offsetY = 0;
-      let pageIndex = 0;
-      while (offsetY < imgHeightPx) {
-        const sliceHeightPx = Math.min(pageHeightPx, imgHeightPx - offsetY);
-        const pageCanvas = document.createElement("canvas");
-        pageCanvas.width = imgWidthPx;
-        pageCanvas.height = sliceHeightPx;
-        const ctx = pageCanvas.getContext("2d");
-        if (ctx) {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-          ctx.drawImage(canvas, 0, offsetY, imgWidthPx, sliceHeightPx, 0, 0, imgWidthPx, sliceHeightPx);
-        }
-        if (pageIndex > 0) pdf.addPage();
-        const sliceHeightMm = (sliceHeightPx * pageWidthMm) / imgWidthPx;
-        pdf.addImage(pageCanvas.toDataURL("image/png"), "PNG", 0, 0, pageWidthMm, sliceHeightMm, undefined, "FAST");
-        offsetY += sliceHeightPx;
-        pageIndex += 1;
+    for (let i = 0; i < breakPointsCss.length - 1; i++) {
+      const cssStart = breakPointsCss[i];
+      const cssEnd = breakPointsCss[i + 1];
+      const pyStart = Math.max(0, Math.round(cssStart * scaleY));
+      const pyEnd = Math.min(canvas.height, Math.round(cssEnd * scaleY));
+      const sliceHeightPx = pyEnd - pyStart;
+      if (sliceHeightPx <= 2) continue;
+
+      const pageCanvas = document.createElement("canvas");
+      pageCanvas.width = imgWidthPx;
+      pageCanvas.height = sliceHeightPx;
+      const ctx = pageCanvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        ctx.drawImage(canvas, 0, pyStart, imgWidthPx, sliceHeightPx, 0, 0, imgWidthPx, sliceHeightPx);
       }
+
+      if (i > 0) pdf.addPage();
+      const rawSliceMm = (sliceHeightPx * contentWidthMm) / imgWidthPx;
+      const sliceHeightMm = Math.min(contentHeightMm, rawSliceMm);
+      pdf.addImage(
+        pageCanvas.toDataURL("image/png"),
+        "PNG",
+        marginXMm,
+        marginYMm,
+        contentWidthMm,
+        sliceHeightMm,
+        undefined,
+        "FAST"
+      );
     }
 
     pdf.save(pdfName);
@@ -2698,18 +3100,18 @@ export function buildCandidateComparisonPrintHtml(params: {
               : "Prepared exclusively for the client with passport numbers and external CV sources strictly masked for privacy and governance. To confirm a selection or request a WhatsApp interview, please contact your WASIT recruitment advisor."
           }</div>
         </div>
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: isAr ? "مستشار المطابقة والاستقدام" : "Recruitment Advisor",
-            centerLabel: isAr ? "اعتماد اختيار العميل" : "Client Selection Approval",
-            office,
-            lang,
-            showStamp: true,
-            bottomQrHtml: cmpQr.bottomQrHtml,
-          })}
-        </div>
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: isAr ? "مستشار المطابقة والاستقدام" : "Recruitment Advisor",
+          centerLabel: isAr ? "اعتماد اختيار العميل" : "Client Selection Approval",
+          office,
+          lang,
+          showStamp: true,
+          bottomQrHtml: cmpQr.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
@@ -2846,13 +3248,15 @@ export function buildCustomerStatementPrintHtml(params: {
           <tbody>${payRows}</tbody>
         </table>
 
-        <div class="signatures" style="align-items:flex-end;">
+      </div>
+      <div class="print-bottom-block">
+        <div class="signatures signatures-3" style="align-items:flex-end;">
           <div class="sig-box"><div class="sig-line">${isAr ? "إدارة الحسابات" : "Accounts Department"}</div></div>
           ${showStamp ? buildStampBlockHtml(office, lang) : "<div></div>"}
           <div class="sig-box"><div class="sig-line">${isAr ? "مصادقة العميل" : "Client Confirmation"}</div></div>
         </div>
+        ${buildOfficeFooterHtml(office, lang)}
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
     </div>
   `;
 
@@ -3074,13 +3478,15 @@ export function buildCustomer360PrintHtml(params: {
           </tbody>
         </table>
 
-        <div class="signatures" style="align-items:flex-end;">
+      </div>
+      <div class="print-bottom-block">
+        <div class="signatures signatures-3" style="align-items:flex-end;">
           <div class="sig-box"><div class="sig-line">${isAr ? "خدمة العملاء" : "Customer Service"}</div></div>
           ${showStamp ? buildStampBlockHtml(office, lang) : "<div></div>"}
           <div class="sig-box"><div class="sig-line">${isAr ? "مدير العمليات" : "Operations Manager"}</div></div>
         </div>
+        ${buildOfficeFooterHtml(office, lang)}
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
     </div>
   `;
 
@@ -3419,18 +3825,18 @@ export function buildCandidateProfilePrintHtml(params: {
         ${portfolioHtml}
         ${cvHighlightsHtml}
 
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: isAr ? "مسؤول المرشحين" : "Candidate Officer",
-            centerLabel: isAr ? "اعتماد الإدارة" : "Management Approval",
-            office,
-            lang,
-            showStamp,
-            bottomQrHtml: candQrSlots.bottomQrHtml,
-          })}
-        </div>
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: isAr ? "مسؤول المرشحين" : "Candidate Officer",
+          centerLabel: isAr ? "اعتماد الإدارة" : "Management Approval",
+          office,
+          lang,
+          showStamp,
+          bottomQrHtml: candQrSlots.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
@@ -3545,13 +3951,15 @@ export function buildExternalProcedurePrintHtml(params: {
           </tbody>
         </table>
 
-        <div class="signatures" style="align-items:flex-end;">
+      </div>
+      <div class="print-bottom-block">
+        <div class="signatures signatures-3" style="align-items:flex-end;">
           <div class="sig-box"><div class="sig-line">${isAr ? "مندوب التسليم" : "Handover Representative"}</div></div>
           ${showStamp ? buildStampBlockHtml(office, lang) : "<div></div>"}
           <div class="sig-box"><div class="sig-line">${isAr ? "اعتماد المكتب" : "Office Approval"}</div></div>
         </div>
+        ${buildOfficeFooterHtml(office, lang)}
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
     </div>
   `;
 
@@ -3687,13 +4095,15 @@ export function buildSpecializedAnalyticsPrintHtml(params: {
       <div>
         ${buildHeaderHtml({ office, lang, docTitleAr, docTitleEn })}
         ${sectionHtml}
-        <div class="signatures" style="align-items:flex-end;">
+      </div>
+      <div class="print-bottom-block">
+        <div class="signatures signatures-3" style="align-items:flex-end;">
           <div class="sig-box"><div class="sig-line">${isAr ? "إعداد قسم التقارير" : "Prepared By"}</div></div>
           ${showStamp ? buildStampBlockHtml(office, lang) : "<div></div>"}
           <div class="sig-box"><div class="sig-line">${isAr ? "المدير العام" : "General Manager"}</div></div>
         </div>
+        ${buildOfficeFooterHtml(office, lang)}
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
     </div>
   `;
 
@@ -3976,19 +4386,19 @@ export function buildRequestsSummaryPrintHtml(params: {
           </tbody>
         </table>
 
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: isAr ? "إعداد قسم الاستقدام" : "Prepared By",
-            rightSub: preparedByName || (isAr ? "قسم عمليات الاستقدام" : "Recruitment Operations"),
-            centerLabel: isAr ? "اعتماد إدارة المكتب" : "Office Management Approval",
-            office,
-            lang,
-            showStamp,
-            bottomQrHtml: qrSlots.bottomQrHtml,
-          })}
-        </div>
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: isAr ? "إعداد قسم الاستقدام" : "Prepared By",
+          rightSub: preparedByName || (isAr ? "قسم عمليات الاستقدام" : "Recruitment Operations"),
+          centerLabel: isAr ? "اعتماد إدارة المكتب" : "Office Management Approval",
+          office,
+          lang,
+          showStamp,
+          bottomQrHtml: qrSlots.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
@@ -4060,18 +4470,18 @@ export function buildUnifiedCustomDocumentHtml(params: {
         <div style="border:1px solid #E2E8F0;border-radius:10px;padding:18px 20px;background:#FFFFFF;min-height:240px;">
           ${formattedParagraphs}
         </div>
-        <div class="print-bottom-block">
-          ${buildSignaturesQrRowHtml({
-            rightLabel: isAr ? "اعتماد وتوقيع المدير" : "Manager Signature",
-            centerLabel: isAr ? "الختم الرسمي للمكتب" : "Official Office Stamp",
-            office,
-            lang,
-            showStamp,
-            bottomQrHtml: qrSlots.bottomQrHtml,
-          })}
-        </div>
       </div>
-      ${buildOfficeFooterHtml(office, lang)}
+      <div class="print-bottom-block">
+        ${buildSignaturesQrRowHtml({
+          rightLabel: isAr ? "اعتماد وتوقيع المدير" : "Manager Signature",
+          centerLabel: isAr ? "الختم الرسمي للمكتب" : "Official Office Stamp",
+          office,
+          lang,
+          showStamp,
+          bottomQrHtml: qrSlots.bottomQrHtml,
+        })}
+        ${buildOfficeFooterHtml(office, lang)}
+      </div>
     </div>
   `;
 
